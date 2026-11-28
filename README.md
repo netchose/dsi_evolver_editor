@@ -50,13 +50,15 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 ### Sequencer (view *Sequencer*)
 - A 4 × 16 grid, with a destination for each row.
 - Drag across the steps to draw values from 0 to 100. Drawing is always on.
+- Mouse wheel over a step: ±1 (Shift ±10). On a ♪ note track it moves by a semitone (Shift: an octave); with 🔒 Lock on, a pitch track jumps to the next picked note.
+- **Shift+click** a step toggles Off (Seq 1 only), **Ctrl+click** toggles Reset.
 - A **radio above each step of each track**:
   - **▶ Play**: the step is played. Switching back to Play restores the value hidden by Off or Reset.
   - **∅ Off** (Seq 1 only): a rest. Every track follows Seq 1's rests.
   - **↺ Reset**: RST, the track restarts there. Later steps of that track are greyed out because they are not played.
 - **♪ Note mode** per track, available when the destination is an oscillator Freq or *MIDI Note Out*: steps show as note names (C3, D#3…). For an oscillator, 24 steps = 1 octave, counted from that oscillator's Freq, so odd values are quarter tones (shown with a +). The **↓ note** under ♪ is the lowest note of the track (step value 0): the sequence plays upwards from the oscillator Freq. Use the mouse wheel on it to move that Freq (Shift = one octave). For MIDI Note Out, note = value + 1 + master transpose.
-- **Scale** (root + mode: major, minor, modes, pentatonics, blues, whole tone) and a **Snap to scale** switch. When it is on, every pitch track (Osc Freq or MIDI Note Out destination, with or without ♪) only lands on notes of the scale, both when drawing and with the die.
-- **🎲 Die** per track, with a strength slider: each played step moves by a random amount. At 100 % the values are fully random; in note mode the range is ± 1 octave. With Snap on, the results of a pitch track stay on the scale.
+- **Notes**: a mini keyboard (C to B) where you click exactly the notes the pitch tracks may use, and a **🔒 Lock** button. With Lock on, every pitch track (Osc Freq or MIDI Note Out destination, with or without ♪) only lands on the picked notes, when drawing, with the wheel and with the die. The **root + scale** menus (major, minor, modes, pentatonics, blues, whole tone) are presets that fill the keyboard; they show *Custom* when the picked notes match no scale. The notes and Lock are shared by every Evolver and by every open window of the editor.
+- **🎲 Die** per track, with a strength slider: each played step moves by a random amount. At 100 % the values are fully random; in note mode the range is ± 1 octave. With Lock on, the results of a pitch track stay on the picked notes.
 - Tempo, Clock Divide, Trigger mode, Key Mode and Key Off/Transpose.
 - **Start/Stop** and **Reset** buttons, which act like the front-panel buttons. **▶■ Seq** is also available from every view.
 
@@ -97,7 +99,7 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 **New**
 - **Write to another location**: the *Write…* dialog lets you pick the destination bank/program and rename the copy, so the original preset is kept.
 - **Note mode** per sequencer track, with note names for oscillator and MIDI Note Out destinations.
-- **Scale** selector with a *Snap to scale* switch: drawing on note tracks lands only on notes of the scale.
+- **Note keyboard** with a *Lock* button: pick exactly the notes the pitch tracks may use (scale presets fill it), shared by every Evolver.
 - **Die** per track to randomise it, with a strength setting.
 
 ### 2026-11-26
