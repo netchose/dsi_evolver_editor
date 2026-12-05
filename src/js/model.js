@@ -17,7 +17,7 @@ function setParam(inst, id, v, fromUI = true){
   inst.data[id] = v;
   if (inst === cur()) (updaters.get(id) || []).forEach(f => f(v, !fromUI));
   if (fromUI && live()) queueSend(inst, T.PARAM, id, v);
-  save();
+  save(); if (inst === cur()) snapChanged();
 }
 function setStep(inst, step, v, fromUI = true){
   if (step < 0 || step > 63) return;
@@ -27,12 +27,13 @@ function setStep(inst, step, v, fromUI = true){
   inst.data[128 + step] = v;
   if (inst === cur() && stepUpdaters[step]) stepUpdaters[step](v);
   if (fromUI && live()) queueSend(inst, T.SEQ_PARAM, step, v);
-  save();
+  save(); if (inst === cur()) snapChanged();
 }
 function refreshAll(){
   const d = cur().data;
   updaters.forEach((fns, id) => fns.forEach(f => f(d[id])));
   stepUpdaters.forEach((f, i) => f(d[128 + i]));
   seqUiUpdaters.forEach(f => f());
+  snapChanged();                      // snapshots panel: differences, or the list of another program
 }
 const seqUiUpdaters = [];             // sequencer controls tied to the instance rather than to a parameter

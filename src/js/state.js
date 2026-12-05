@@ -1,7 +1,7 @@
 /* Evolver Web Editor — state.js
  * Editor state: the list of Evolvers (one tab each) with their edit buffer, MIDI ports,
  * program names and sequencer settings, saved to localStorage. Also the settings shared by every
- * Evolver (notes of the sequencer, chord designer). Keys starting with "_" are never saved.
+ * Evolver (notes of the sequencer, chord designer, snapshot panel). Keys starting with "_" are never saved.
  */
 'use strict';
 
@@ -50,7 +50,7 @@ function save(){
   saveTimer = setTimeout(() => {
     try {
       const clean = state.instances.map(i => Object.fromEntries(Object.entries(i).filter(([k]) => !k.startsWith('_'))));
-      localStorage.setItem(STORE_KEY, JSON.stringify({ active: state.active, view: state.view, ui: state.ui, keys: state.keys, lock: state.lock, chord: state.chord, instances: clean }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ active: state.active, view: state.view, ui: state.ui, keys: state.keys, lock: state.lock, chord: state.chord, snapOpen: state.snapOpen, snapAll: state.snapAll, snapPos: state.snapPos, instances: clean }));
     } catch (e) {}
   }, 400);
 }

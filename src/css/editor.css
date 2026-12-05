@@ -248,3 +248,30 @@ button.big{padding:0.4rem 1rem}
 .cell.after{opacity:.35}
 .cell.rst{background:#4a1f1f;border-color:var(--bad)}.cell.rst span{color:#ff8a80;font-weight:700;top:40%}
 .cell.off{background:#173040;border-color:var(--cool)}.cell.off span{color:var(--cool);font-weight:700;top:40%}
+
+/* snapshots: floating panel, no backdrop, so the editor stays usable */
+#snappanel{position:fixed;right:1rem;top:9rem;z-index:9;width:31rem;max-width:calc(100vw - 2rem);max-height:calc(100vh - 2rem);display:flex;flex-direction:column;gap:0.5rem;padding:0.5rem 0.667rem 0.667rem;background:var(--panel);border:1px solid var(--acc);border-radius:0.5rem;box-shadow:0 0.5rem 1.5rem #000c}
+#snappanel[hidden]{display:none}
+#snappanel .shead{display:flex;align-items:center;gap:0.667rem;cursor:move;user-select:none}
+#snappanel .shead b{font-size:0.833rem;letter-spacing:.14em;color:var(--acc);text-transform:uppercase}
+#sWhere{font-family:var(--mono);font-size:0.833rem;color:var(--cool);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sClose{padding:0 0.5rem}
+#snappanel .stools{display:flex;align-items:center;gap:0.5rem}
+#snappanel .stools button{white-space:nowrap}
+#snappanel .stools button.on,#btnSnap.on{background:var(--acc-dim);border-color:var(--acc);color:#fff}
+#sScope{background:#0f1215;color:var(--acc);border-color:#30363f}
+#sList{overflow:auto;min-height:3rem;max-height:24rem;display:flex;flex-direction:column;gap:0.167rem}
+.srow{display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0.333rem;border:1px solid var(--edge);border-radius:0.333rem;background:var(--panel2);cursor:pointer}
+.srow:hover{border-color:var(--acc)}
+.srow.on{border-color:var(--ok);background:#1d2b23}
+.srow .snum{width:1.5rem;text-align:right;color:var(--dim);font-family:var(--mono);font-size:0.833rem}
+.srow .slab{flex:1;min-width:0;font-size:0.917rem;padding:0.083rem 0.333rem;background:transparent;border-color:transparent}
+.srow input.slab:hover,.srow input.slab:focus{background:#0f1215;border-color:#30363f}
+.srow .slab.work{color:var(--acc);font-style:italic}
+.srow .sloc{font-family:var(--mono);font-size:0.75rem;color:var(--cool);white-space:nowrap;max-width:9rem;overflow:hidden;text-overflow:ellipsis}
+.srow .stime{font-size:0.75rem;color:var(--dim);white-space:nowrap}
+.srow .sdiff{font-family:var(--mono);font-size:0.75rem;padding:0.083rem 0.417rem;border-radius:0.667rem;background:#3a2a17;color:var(--acc);white-space:nowrap}
+.srow .sdiff.same{background:#1f3b2a;color:var(--ok)}
+.srow .sdel{padding:0 0.417rem;color:var(--dim);border-color:transparent;background:transparent}
+.srow .sdel:hover{color:var(--bad);border-color:var(--bad)}
+.sempty{padding:0.5rem}

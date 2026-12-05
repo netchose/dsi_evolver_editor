@@ -39,7 +39,10 @@ function wire(){
   $('#cPlay').addEventListener('pointerleave', e => { if (e.buttons) cOff(); });
   $('#btnRemove').onclick = async () => {
     if (state.instances.length < 2){ log('Keep at least one Evolver.'); return; }
-    if (!await confirmBox(`Remove "${cur().label}" from the editor? (Nothing is changed on the synth.)`)) return;
+    const ns = snapsOf(cur()).length;
+    if (!await confirmBox(`Remove "${cur().label}" from the editor? (Nothing is changed on the synth.)` +
+      (ns ? ` Its ${ns} snapshot${ns > 1 ? 's are' : ' is'} deleted too: export ${ns > 1 ? 'them' : 'it'} first to keep ${ns > 1 ? 'them' : 'it'}.` : ''))) return;
+    snaps = snaps.filter(s => s.iu !== cur().uid); saveSnaps();
     state.instances.splice(state.active, 1); activate(Math.max(0, state.active - 1));
   };
 
@@ -59,6 +62,7 @@ function wire(){
   $('#btnNote').addEventListener('pointerup', noteOff);
   $('#btnNote').addEventListener('pointerleave', e => { if (e.buttons) noteOff(); });
 
+  $('#btnSnap').onclick = () => toggleSnaps();
   $('#btnInit').onclick = async () => {
     const inst = cur();
     if (!await confirmBox(`Replace the editor content of ${inst.label} with a basic patch (1 saw oscillator, filter open, plain VCA)? Nothing is stored on the synth until you Write.`)) return;
@@ -89,6 +93,7 @@ buildEditor();
 buildLibrary();
 buildGlobal();
 buildChord();
+buildSnaps();
 wire();
 setView(state.view || 'prog');
 renderTabs(); renderInstBar(); renderProgBar(); refreshAll();

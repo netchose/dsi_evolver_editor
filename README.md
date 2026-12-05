@@ -95,6 +95,12 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
   - Modulations, effects and sequencer off
 - **Load .syx / Save .syx**: single program files (edit-buffer dump plus name dump). When loading, both program dumps and edit-buffer dumps are accepted.
 - **♪ Test**: hold to play C3 on the selected channel.
+- **◫ Snapshots**: keeps versions of a program in the browser so you can compare them while you program a sound. The panel floats over the editor without blocking it (drag it by its title bar), so you can keep turning knobs with it open.
+  - **+ Snapshot** stores the editor content: the 128 parameters, the 64 sequencer steps, the name and the sequencer settings (note mode, chords).
+  - **Click a row** to recall the snapshot. It is sent to the Evolver at once when *Live* is on. If what you were editing is in no snapshot, it is kept as **Last edit (not stored)** at the top of the list, so one click brings it back.
+  - Each row has a badge: **= editor** when it matches the editor, otherwise the number of parameters that differ (hover it for their names).
+  - Each Evolver (tab) has its own snapshots. The list shows those of the current program location (bank and program), or *All programs* of this Evolver. Click a name to rename it; **×** deletes it. Removing an Evolver from the editor deletes its snapshots too (the confirm box says how many).
+  - Snapshots live in the browser's `localStorage`, not on the Evolver, and only in the browser where you took them. **Export** saves the snapshots shown in the list as a `.json` file; **Import** adds the ones of such a file to the current Evolver (snapshots already present are skipped).
 
 ### Interface
 - **UI size** selector, from 100 % to 200 % (150 % by default). Works well on 4K screens.
@@ -108,9 +114,10 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 **New**
 - **Chord designer** on the Oscillators panel: pick a chord from a key and scale (ChordGun-style grid), and the 4 oscillators take it at once. Voicing, octave and spare-oscillator options.
 - **Chord sequencer** (*♫ Chords…* in the Sequencer view): one chord per step, played by the 4 tracks on the 4 oscillators.
+- **Snapshots** (*◫ Snapshots* in the program bar): versions of a program kept in the browser, recalled with one click to compare, with a count of the differing parameters. Export and import as JSON.
 
 **Changed**
-- The sources are split into `src/` (one CSS file, 14 scripts), and `build.js` makes the single-file `evolver-editor.html` from them. The file name lost its stray double dot (`evolver-editor..html`).
+- The sources are split into `src/` (one CSS file, 15 scripts), and `build.js` makes the single-file `evolver-editor.html` from them. The file name lost its stray double dot (`evolver-editor..html`).
 
 ### 2026-11-27
 **Changed**
@@ -242,6 +249,7 @@ src/
     bars.js         tabs, MIDI bar, program bar, log, view switching
     dialogs.js      Write, confirm box, Global popup
     chords.js       chord designer popup
+    snapshots.js    snapshots panel: program versions in localStorage, export / import JSON
     files.js        load / save .syx
     main.js         wiring of the bar buttons, then start-up (loaded last)
 build.js            inlines src/ into evolver-editor.html

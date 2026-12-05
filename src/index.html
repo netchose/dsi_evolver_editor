@@ -49,6 +49,8 @@
   <button id="btnRun" title="Start / stop the Evolver sequencer">▶■ Seq</button>
   <button id="btnNote" title="Hold to play C3 on the selected channel">♪ Test</button>
   <span class="sep"></span>
+  <button id="btnSnap" title="Snapshots: keep versions of this program in the browser and recall them to compare (the panel stays open while you edit)">◫ Snapshots</button>
+  <span class="sep"></span>
   <button id="btnInit" title="Start from a basic patch: 1 saw oscillator, filter open, plain VCA">Init</button>
   <button id="btnLoad">Load .syx</button>
   <button id="btnSave">Save .syx</button>
@@ -62,6 +64,19 @@
 <main id="libview" hidden></main>
 <footer id="log">Ready.</footer>
 
+<aside id="snappanel" hidden>
+  <div class="shead" id="sHead" title="Drag to move"><b>Snapshots</b><span id="sWhere"></span><span style="flex:1"></span><button id="sClose" title="Close (the snapshots stay in the browser)">×</button></div>
+  <div class="stools">
+    <button id="sTake" class="on" title="Store the editor content (program and sequencer) as a new snapshot">+ Snapshot</button>
+    <select id="sScope" title="Show the snapshots of this Evolver for the current program location, or all of them"><option value="prog">This program</option><option value="all">All programs</option></select>
+    <span style="flex:1"></span>
+    <button id="sExport" title="Save the snapshots shown in the list to a .json file">Export</button>
+    <button id="sImport" title="Add the snapshots of a .json export">Import</button>
+    <input type="file" id="sFile" accept=".json,application/json" hidden>
+  </div>
+  <div id="sList"></div>
+  <div class="hint">Click a row to recall it. The badge counts the parameters that differ from the editor.</div>
+</aside>
 <div id="gmodal" class="modal" hidden><div class="box">
   <h2 id="gTitle">Global parameters</h2>
   <div class="hint" id="gStatus"></div>
@@ -104,6 +119,7 @@
 <script src="js/bars.js"></script>
 <script src="js/dialogs.js"></script>
 <script src="js/chords.js"></script>
+<script src="js/snapshots.js"></script>
 <script src="js/files.js"></script>
 <script src="js/main.js"></script>
 </body>

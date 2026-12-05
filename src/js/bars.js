@@ -18,7 +18,7 @@ function renderTabs(){
 }
 function activate(i){
   state.active = i; save();
-  renderTabs(); renderInstBar(); renderProgBar(); refreshAll(); checkConflicts(); refreshLibrary();
+  renderTabs(); renderInstBar(); renderProgBar(); refreshAll(); checkConflicts(); refreshLibrary(); renderSnaps(true);
 }
 function fillPorts(sel, map, id, name){
   sel.textContent = '';
@@ -49,6 +49,7 @@ function renderProgBar(){
   $('#progLoc').textContent = locName(inst.bank, inst.prog);
   if (document.activeElement !== $('#progName')) $('#progName').value = inst.name;
   $('#bankSel').value = inst.bank; $('#progSel').value = inst.prog;
+  snapChanged();                      // the snapshots panel follows the program location
 }
 function checkConflicts(){
   const w = $('#warn'), msgs = [];

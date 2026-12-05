@@ -256,6 +256,33 @@ button.big{padding:0.4rem 1rem}
 .cell.after{opacity:.35}
 .cell.rst{background:#4a1f1f;border-color:var(--bad)}.cell.rst span{color:#ff8a80;font-weight:700;top:40%}
 .cell.off{background:#173040;border-color:var(--cool)}.cell.off span{color:var(--cool);font-weight:700;top:40%}
+
+/* snapshots: floating panel, no backdrop, so the editor stays usable */
+#snappanel{position:fixed;right:1rem;top:9rem;z-index:9;width:31rem;max-width:calc(100vw - 2rem);max-height:calc(100vh - 2rem);display:flex;flex-direction:column;gap:0.5rem;padding:0.5rem 0.667rem 0.667rem;background:var(--panel);border:1px solid var(--acc);border-radius:0.5rem;box-shadow:0 0.5rem 1.5rem #000c}
+#snappanel[hidden]{display:none}
+#snappanel .shead{display:flex;align-items:center;gap:0.667rem;cursor:move;user-select:none}
+#snappanel .shead b{font-size:0.833rem;letter-spacing:.14em;color:var(--acc);text-transform:uppercase}
+#sWhere{font-family:var(--mono);font-size:0.833rem;color:var(--cool);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sClose{padding:0 0.5rem}
+#snappanel .stools{display:flex;align-items:center;gap:0.5rem}
+#snappanel .stools button{white-space:nowrap}
+#snappanel .stools button.on,#btnSnap.on{background:var(--acc-dim);border-color:var(--acc);color:#fff}
+#sScope{background:#0f1215;color:var(--acc);border-color:#30363f}
+#sList{overflow:auto;min-height:3rem;max-height:24rem;display:flex;flex-direction:column;gap:0.167rem}
+.srow{display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0.333rem;border:1px solid var(--edge);border-radius:0.333rem;background:var(--panel2);cursor:pointer}
+.srow:hover{border-color:var(--acc)}
+.srow.on{border-color:var(--ok);background:#1d2b23}
+.srow .snum{width:1.5rem;text-align:right;color:var(--dim);font-family:var(--mono);font-size:0.833rem}
+.srow .slab{flex:1;min-width:0;font-size:0.917rem;padding:0.083rem 0.333rem;background:transparent;border-color:transparent}
+.srow input.slab:hover,.srow input.slab:focus{background:#0f1215;border-color:#30363f}
+.srow .slab.work{color:var(--acc);font-style:italic}
+.srow .sloc{font-family:var(--mono);font-size:0.75rem;color:var(--cool);white-space:nowrap;max-width:9rem;overflow:hidden;text-overflow:ellipsis}
+.srow .stime{font-size:0.75rem;color:var(--dim);white-space:nowrap}
+.srow .sdiff{font-family:var(--mono);font-size:0.75rem;padding:0.083rem 0.417rem;border-radius:0.667rem;background:#3a2a17;color:var(--acc);white-space:nowrap}
+.srow .sdiff.same{background:#1f3b2a;color:var(--ok)}
+.srow .sdel{padding:0 0.417rem;color:var(--dim);border-color:transparent;background:transparent}
+.srow .sdel:hover{color:var(--bad);border-color:var(--bad)}
+.sempty{padding:0.5rem}
 </style>
 </head>
 <body>
@@ -300,6 +327,8 @@ button.big{padding:0.4rem 1rem}
   <button id="btnRun" title="Start / stop the Evolver sequencer">▶■ Seq</button>
   <button id="btnNote" title="Hold to play C3 on the selected channel">♪ Test</button>
   <span class="sep"></span>
+  <button id="btnSnap" title="Snapshots: keep versions of this program in the browser and recall them to compare (the panel stays open while you edit)">◫ Snapshots</button>
+  <span class="sep"></span>
   <button id="btnInit" title="Start from a basic patch: 1 saw oscillator, filter open, plain VCA">Init</button>
   <button id="btnLoad">Load .syx</button>
   <button id="btnSave">Save .syx</button>
@@ -313,6 +342,19 @@ button.big{padding:0.4rem 1rem}
 <main id="libview" hidden></main>
 <footer id="log">Ready.</footer>
 
+<aside id="snappanel" hidden>
+  <div class="shead" id="sHead" title="Drag to move"><b>Snapshots</b><span id="sWhere"></span><span style="flex:1"></span><button id="sClose" title="Close (the snapshots stay in the browser)">×</button></div>
+  <div class="stools">
+    <button id="sTake" class="on" title="Store the editor content (program and sequencer) as a new snapshot">+ Snapshot</button>
+    <select id="sScope" title="Show the snapshots of this Evolver for the current program location, or all of them"><option value="prog">This program</option><option value="all">All programs</option></select>
+    <span style="flex:1"></span>
+    <button id="sExport" title="Save the snapshots shown in the list to a .json file">Export</button>
+    <button id="sImport" title="Add the snapshots of a .json export">Import</button>
+    <input type="file" id="sFile" accept=".json,application/json" hidden>
+  </div>
+  <div id="sList"></div>
+  <div class="hint">Click a row to recall it. The badge counts the parameters that differ from the editor.</div>
+</aside>
 <div id="gmodal" class="modal" hidden><div class="box">
   <h2 id="gTitle">Global parameters</h2>
   <div class="hint" id="gStatus"></div>
@@ -551,7 +593,7 @@ const SCALES = [['Chromatic', [0,1,2,3,4,5,6,7,8,9,10,11]], ['Major', [0,2,4,5,7
 /* Evolver Web Editor — state.js
  * Editor state: the list of Evolvers (one tab each) with their edit buffer, MIDI ports,
  * program names and sequencer settings, saved to localStorage. Also the settings shared by every
- * Evolver (notes of the sequencer, chord designer). Keys starting with "_" are never saved.
+ * Evolver (notes of the sequencer, chord designer, snapshot panel). Keys starting with "_" are never saved.
  */
 'use strict';
 
@@ -600,7 +642,7 @@ function save(){
   saveTimer = setTimeout(() => {
     try {
       const clean = state.instances.map(i => Object.fromEntries(Object.entries(i).filter(([k]) => !k.startsWith('_'))));
-      localStorage.setItem(STORE_KEY, JSON.stringify({ active: state.active, view: state.view, ui: state.ui, keys: state.keys, lock: state.lock, chord: state.chord, instances: clean }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ active: state.active, view: state.view, ui: state.ui, keys: state.keys, lock: state.lock, chord: state.chord, snapOpen: state.snapOpen, snapAll: state.snapAll, snapPos: state.snapPos, instances: clean }));
     } catch (e) {}
   }, 400);
 }
@@ -775,7 +817,7 @@ function setParam(inst, id, v, fromUI = true){
   inst.data[id] = v;
   if (inst === cur()) (updaters.get(id) || []).forEach(f => f(v, !fromUI));
   if (fromUI && live()) queueSend(inst, T.PARAM, id, v);
-  save();
+  save(); if (inst === cur()) snapChanged();
 }
 function setStep(inst, step, v, fromUI = true){
   if (step < 0 || step > 63) return;
@@ -785,13 +827,14 @@ function setStep(inst, step, v, fromUI = true){
   inst.data[128 + step] = v;
   if (inst === cur() && stepUpdaters[step]) stepUpdaters[step](v);
   if (fromUI && live()) queueSend(inst, T.SEQ_PARAM, step, v);
-  save();
+  save(); if (inst === cur()) snapChanged();
 }
 function refreshAll(){
   const d = cur().data;
   updaters.forEach((fns, id) => fns.forEach(f => f(d[id])));
   stepUpdaters.forEach((f, i) => f(d[128 + i]));
   seqUiUpdaters.forEach(f => f());
+  snapChanged();                      // snapshots panel: differences, or the list of another program
 }
 const seqUiUpdaters = [];             // sequencer controls tied to the instance rather than to a parameter
 </script>
@@ -1417,7 +1460,7 @@ function renderTabs(){
 }
 function activate(i){
   state.active = i; save();
-  renderTabs(); renderInstBar(); renderProgBar(); refreshAll(); checkConflicts(); refreshLibrary();
+  renderTabs(); renderInstBar(); renderProgBar(); refreshAll(); checkConflicts(); refreshLibrary(); renderSnaps(true);
 }
 function fillPorts(sel, map, id, name){
   sel.textContent = '';
@@ -1448,6 +1491,7 @@ function renderProgBar(){
   $('#progLoc').textContent = locName(inst.bank, inst.prog);
   if (document.activeElement !== $('#progName')) $('#progName').value = inst.name;
   $('#bankSel').value = inst.bank; $('#progSel').value = inst.prog;
+  snapChanged();                      // the snapshots panel follows the program location
 }
 function checkConflicts(){
   const w = $('#warn'), msgs = [];
@@ -1876,6 +1920,217 @@ function closeChord(keep){
 }
 </script>
 <script>
+/* ---- js/snapshots.js ---- */
+/* Evolver Web Editor — snapshots.js
+ * Snapshots: versions of a program kept in the browser, to compare and go back while you program a sound.
+ * Button "◫ Snapshots" in the program bar opens a floating panel that stays open (no backdrop), so you can
+ * keep turning knobs. "+ Snapshot" stores the editor content; a click on a row recalls it (and sends it to the
+ * Evolver when Live is on). Each row shows how many parameters differ from the editor right now.
+ * Each Evolver (tab) has its own snapshots. Stored in localStorage under its own key (not in the editor state);
+ * Export / Import move them as JSON.
+ */
+'use strict';
+
+const SNAP_KEY = 'evolverWebEditor.snaps.v1';
+// One snapshot: { id, t (ms), label, name, bank, prog, iu (uid of its Evolver), ev (Evolver label), data: 192 values (0–255: some parameters go past 127), seq: sequencer settings }
+let snaps = [];
+let snapKey = '';                    // what the list shows now: a full redraw only when it changes
+let snapRaf = 0;
+
+function loadSnaps(){
+  try { const a = JSON.parse(localStorage.getItem(SNAP_KEY) || '[]'); snaps = Array.isArray(a) ? a.filter(validSnap) : []; }
+  catch (e) { snaps = []; }
+  // snapshots stored before they belonged to an Evolver: give them to the Evolver with that label, else the first one
+  snaps.forEach(s => { if (!s.iu) s.iu = (state.instances.find(i => i.label === s.ev) || state.instances[0]).uid; });
+}
+// the snapshots of an Evolver
+const snapsOf = inst => snaps.filter(s => s.iu === inst.uid);
+function saveSnaps(){
+  try { localStorage.setItem(SNAP_KEY, JSON.stringify(snaps)); return true; }
+  catch (e) { log('Snapshots: the browser storage is full, the last change was not saved. Export and delete some snapshots.'); return false; }
+}
+const validSnap = s => s && typeof s === 'object' && Array.isArray(s.data) && s.data.length === DATA_LEN &&
+  s.data.every(v => Number.isInteger(v) && v >= 0 && v <= 255) && Number.isInteger(s.bank) && Number.isInteger(s.prog);
+const sameData = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const clone = o => JSON.parse(JSON.stringify(o || {}));
+// another window of the editor changed the snapshots: follow it
+window.addEventListener('storage', e => { if (e.key === SNAP_KEY){ loadSnaps(); snapKey = ''; renderSnaps(); } });
+
+// differences between a snapshot and the editor: parameter names, then the number of sequencer steps
+function snapDiff(s, data){
+  const names = [];
+  let steps = 0;
+  for (let i = 0; i < DATA_LEN; i++) if (s.data[i] !== data[i]){ if (i < 128) names.push(P[i] ? P[i].name : '#' + i); else steps++; }
+  return { n: names.length + steps, names, steps };
+}
+
+// snapshots the list shows: those of the current program location, or all of them
+function shownSnaps(){
+  const inst = cur();
+  const mine = snapsOf(inst);
+  const all = state.snapAll ? mine : mine.filter(s => s.bank === inst.bank && s.prog === inst.prog);
+  return all.slice().sort((a, b) => b.t - a.t);
+}
+
+function takeSnap(){
+  const inst = cur();
+  const n = snapsOf(inst).filter(s => s.bank === inst.bank && s.prog === inst.prog).length + 1;
+  const s = { id: uid(), t: Date.now(), label: 'Snap ' + n, name: inst.name, bank: inst.bank, prog: inst.prog,
+              iu: inst.uid, ev: inst.label, data: inst.data.slice(), seq: clone(inst.seq) };
+  snaps.push(s);
+  if (!saveSnaps()){ snaps.pop(); return; }
+  inst._snapWork = null;           // the edit is safe in a snapshot now
+  log(`Snapshot "${s.label}" of ${locName(s.bank, s.prog)} ${s.name || ''} stored in the browser.`);
+  renderSnaps(true);
+}
+
+// Recall: the editor takes the snapshot. An edit that is in no snapshot is kept first as "Last edit",
+// so you can always get back to what you were doing.
+function recallSnap(s){
+  const inst = cur();
+  const kept = snapsOf(inst).some(x => sameData(x.data, inst.data)) || (inst._snapWork && sameData(inst._snapWork.data, inst.data));
+  if (!kept) inst._snapWork = { data: inst.data.slice(), name: inst.name, seq: clone(inst.seq) };
+  applySnap(inst, s);
+  log(`${inst.label}: snapshot "${s.label || 'last edit'}" recalled${live() && outFor(inst) ? ' and sent to the edit buffer' : ''}.`);
+}
+function applySnap(inst, s){
+  inst.data = s.data.slice();
+  inst.name = s.name || '';
+  inst.seq = Object.assign(newSeqUi(), clone(s.seq));
+  refreshAll(); renderProgBar(); renderTabs(); save();
+  if (live() && outFor(inst)) send(inst, editDump(inst));
+  renderSnaps(true);
+}
+async function deleteSnap(s){
+  if (!await confirmBox(`Delete the snapshot "${s.label}" (${locName(s.bank, s.prog)} ${s.name || ''})? It cannot be undone, unless you exported it.`)) return;
+  snaps = snaps.filter(x => x !== s);
+  saveSnaps(); renderSnaps(true);
+}
+
+// JSON file: { app, kind, version, snapshots: [...] }. Export writes the snapshots the list shows.
+function exportSnaps(){
+  const list = shownSnaps();
+  if (!list.length){ log('Snapshots: nothing to export.'); return; }
+  const json = JSON.stringify({ app: 'Evolver Web Editor', kind: 'snapshots', version: 1, snapshots: list }, null, 1);
+  const inst = cur(), day = new Date().toISOString().slice(0, 10);
+  const a = h('a', { href: URL.createObjectURL(new Blob([json], { type: 'application/json' })),
+                     download: `evolver-snapshots-${inst.label.replace(/[^w-]+/g, '_')}-${state.snapAll ? 'all' : locName(inst.bank, inst.prog)}-${day}.json` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  log(`Snapshots: ${list.length} exported.`);
+}
+// Import: the snapshots of the file go to the current Evolver.
+function importSnaps(text){
+  const inst = cur();
+  let list;
+  try { const o = JSON.parse(text); list = Array.isArray(o) ? o : o.snapshots; } catch (e) { list = null; }
+  if (!Array.isArray(list)){ log('Snapshots: this file is not a snapshot export.'); return; }
+  const ok = list.filter(validSnap), have = new Set(snapsOf(inst).map(s => s.id));
+  let added = 0;
+  ok.forEach(s => {
+    if (s.id && have.has(s.id)) return;
+    snaps.push({ id: s.id && !snaps.some(x => x.id === s.id) ? s.id : uid(), t: +s.t || Date.now(), label: String(s.label || 'Imported').slice(0, 40), name: String(s.name || '').slice(0, 16),
+                 bank: s.bank & 3, prog: s.prog & 127, iu: inst.uid, ev: inst.label, data: s.data.slice(), seq: s.seq && typeof s.seq === 'object' ? s.seq : {} });
+    added++;
+  });
+  saveSnaps(); renderSnaps(true);
+  log(`Snapshots: ${added} imported into ${inst.label}${ok.length - added ? `, ${ok.length - added} already here` : ''}${list.length - ok.length ? `, ${list.length - ok.length} invalid` : ''}.`);
+}
+
+/* ------------------------- panel ------------------------- */
+function buildSnaps(){
+  loadSnaps();
+  const p = $('#snappanel');
+  $('#sClose').onclick = () => toggleSnaps(false);
+  $('#sTake').onclick = takeSnap;
+  $('#sExport').onclick = exportSnaps;
+  $('#sImport').onclick = () => $('#sFile').click();
+  $('#sFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) f.text().then(importSnaps); e.target.value = ''; });
+  $('#sScope').value = state.snapAll ? 'all' : 'prog';
+  $('#sScope').addEventListener('change', e => { state.snapAll = e.target.value === 'all'; save(); renderSnaps(true); });
+  // drag the panel by its title bar; the position is kept
+  $('#sHead').addEventListener('pointerdown', e => {
+    if (e.target.closest('button, select')) return;
+    const r = p.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+    const move = ev => placeSnaps(ev.clientX - dx, ev.clientY - dy);
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); save(); };
+    addEventListener('pointermove', move); addEventListener('pointerup', up);
+    e.preventDefault();
+  });
+  addEventListener('resize', () => { if (!p.hidden && state.snapPos) placeSnaps(state.snapPos.x, state.snapPos.y); });
+  if (state.snapOpen) toggleSnaps(true);
+}
+function placeSnaps(x, y){
+  const p = $('#snappanel'), r = p.getBoundingClientRect();
+  x = Math.max(0, Math.min(innerWidth - r.width, x)); y = Math.max(0, Math.min(innerHeight - 40, y));
+  p.style.left = x + 'px'; p.style.top = y + 'px'; p.style.right = 'auto';
+  state.snapPos = { x, y };
+}
+function toggleSnaps(open = $('#snappanel').hidden){
+  const p = $('#snappanel');
+  p.hidden = !open; state.snapOpen = open; save();
+  $('#btnSnap').classList.toggle('on', open);
+  if (open){ if (state.snapPos) placeSnaps(state.snapPos.x, state.snapPos.y); renderSnaps(true); }
+}
+
+// The editor changed (a knob, a dump, another Evolver…): redraw on the next frame
+function snapChanged(){
+  if ($('#snappanel').hidden || snapRaf) return;
+  snapRaf = requestAnimationFrame(() => { snapRaf = 0; renderSnaps(); });
+}
+const fmtTime = t => {
+  const d = new Date(t), now = new Date();
+  const hm = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === now.toDateString() ? hm : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }) + ' ' + hm;
+};
+function diffBadge(s, data){
+  const d = snapDiff(s, data);
+  const tip = d.n ? 'Differs from the editor: ' + d.names.slice(0, 12).join(', ') + (d.names.length > 12 ? ` and ${d.names.length - 12} more` : '') +
+                    (d.steps ? `${d.names.length ? ', ' : ''}${d.steps} sequencer step${d.steps > 1 ? 's' : ''}` : '') : 'Same as the editor';
+  return { cls: d.n ? 'sdiff' : 'sdiff same', text: d.n ? `${d.n} ≠` : '= editor', tip, same: !d.n };
+}
+// full: rebuild the rows; otherwise only the difference badges, unless what the list shows has changed
+function renderSnaps(full = false){
+  if ($('#snappanel').hidden) return;
+  const inst = cur(), list = shownSnaps();
+  const key = [inst.uid, inst.bank, inst.prog, state.snapAll, snapsOf(inst).length, !!inst._snapWork].join();
+  $('#sWhere').textContent = `${inst.label} · ` + (state.snapAll ? `${snapsOf(inst).length} snapshots` : `${locName(inst.bank, inst.prog)} ${inst.name || ''}`);
+  $('#sScope').options[0].textContent = 'This program (' + locName(inst.bank, inst.prog) + ')';
+  if (!full && key === snapKey){
+    document.querySelectorAll('#sList .srow').forEach(r => {
+      const s = r._snap, b = diffBadge(s, inst.data), el = r.querySelector('.sdiff');
+      el.className = b.cls; el.textContent = b.text; el.title = b.tip; r.classList.toggle('on', b.same);
+    });
+    return;
+  }
+  snapKey = key;
+  const box = $('#sList'); box.textContent = '';
+  const row = (s, kids, onclick) => {
+    const b = diffBadge(s, inst.data);
+    const r = h('div', { class: 'srow' + (b.same ? ' on' : ''), onclick }, ...kids, h('span', { class: b.cls, title: b.tip }, b.text));
+    r._snap = s;
+    return r;
+  };
+  if (inst._snapWork) box.append(row(inst._snapWork, [
+    h('span', { class: 'snum' }, '↩'), h('span', { class: 'slab work', title: 'What you were editing before the last recall: it was in no snapshot' }, 'Last edit (not stored)')],
+    () => applySnap(inst, inst._snapWork)));
+  list.forEach((s, i) => {
+    const lab = h('input', { type: 'text', class: 'slab', value: s.label, maxlength: 40, spellcheck: 'false', title: 'Snapshot name: click to rename',
+      onclick: e => e.stopPropagation(),
+      onchange: e => { s.label = e.target.value.trim() || s.label; e.target.value = s.label; saveSnaps(); } });
+    const where = state.snapAll || s.bank !== inst.bank || s.prog !== inst.prog
+      ? h('span', { class: 'sloc', }, locName(s.bank, s.prog) + ' ' + (s.name || '')) : null;
+    box.append(row(s, [
+      h('span', { class: 'snum' }, list.length - i), lab, where,
+      h('span', { class: 'stime', title: new Date(s.t).toLocaleString() }, fmtTime(s.t)),
+      h('button', { class: 'sdel', title: 'Delete this snapshot', onclick: e => { e.stopPropagation(); deleteSnap(s); } }, '×')],
+      () => recallSnap(s)));
+  });
+  if (!list.length && !inst._snapWork) box.append(h('div', { class: 'hint sempty' },
+    state.snapAll ? `No snapshot of ${inst.label} yet.` : 'No snapshot of this program yet. Press "+ Snapshot" to keep the current version, then keep editing.'));
+}
+</script>
+<script>
 /* ---- js/files.js ---- */
 /* Evolver Web Editor — files.js
  * .syx files: load a single program (program or edit-buffer dump, plus its name) and save one.
@@ -1951,7 +2206,10 @@ function wire(){
   $('#cPlay').addEventListener('pointerleave', e => { if (e.buttons) cOff(); });
   $('#btnRemove').onclick = async () => {
     if (state.instances.length < 2){ log('Keep at least one Evolver.'); return; }
-    if (!await confirmBox(`Remove "${cur().label}" from the editor? (Nothing is changed on the synth.)`)) return;
+    const ns = snapsOf(cur()).length;
+    if (!await confirmBox(`Remove "${cur().label}" from the editor? (Nothing is changed on the synth.)` +
+      (ns ? ` Its ${ns} snapshot${ns > 1 ? 's are' : ' is'} deleted too: export ${ns > 1 ? 'them' : 'it'} first to keep ${ns > 1 ? 'them' : 'it'}.` : ''))) return;
+    snaps = snaps.filter(s => s.iu !== cur().uid); saveSnaps();
     state.instances.splice(state.active, 1); activate(Math.max(0, state.active - 1));
   };
 
@@ -1971,6 +2229,7 @@ function wire(){
   $('#btnNote').addEventListener('pointerup', noteOff);
   $('#btnNote').addEventListener('pointerleave', e => { if (e.buttons) noteOff(); });
 
+  $('#btnSnap').onclick = () => toggleSnaps();
   $('#btnInit').onclick = async () => {
     const inst = cur();
     if (!await confirmBox(`Replace the editor content of ${inst.label} with a basic patch (1 saw oscillator, filter open, plain VCA)? Nothing is stored on the synth until you Write.`)) return;
@@ -2001,6 +2260,7 @@ buildEditor();
 buildLibrary();
 buildGlobal();
 buildChord();
+buildSnaps();
 wire();
 setView(state.view || 'prog');
 renderTabs(); renderInstBar(); renderProgBar(); refreshAll();
