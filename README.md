@@ -2,7 +2,7 @@
 
 A browser-based sound editor and librarian for the **Dave Smith Instruments Evolver (desktop mono)**, written in plain HTML/CSS/JavaScript and using the Web MIDI API.
 
-It runs from one self-contained file (`evolver-editor.html`) with no build step, no dependencies and no server-side code.
+It runs from one self-contained file (`evolver-editor.html`) with no dependencies and no server-side code. The sources are split into readable files under `src/` (see [Development](#development)).
 
 Unlike the classic editors, it can **control several Evolvers at the same time**, with one tab per unit.
 
@@ -44,6 +44,13 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 - List parameters use drop-downs, and two-state parameters use toggle buttons. Hover any control to see the parameter number and raw value.
 - Mod sources and destinations (LFOs, Env 3, mod slots, controllers, sequencer rows) open a searchable picker, grouped by category (Oscillators, Filter, Delay, LFO, Envelopes…). Type to filter (`delay 2`, `osc1`, `env att`), use the arrow keys and Enter to choose, Esc to close. The mouse wheel steps through the list.
 - Envelope graphs for the filter envelope, the amp envelope and Envelope 3 (including its delay).
+- **Chord designer** (button *♫ Chord…* on the Oscillators panel): tunes Osc 1–4 to a chord, in the spirit of the ChordGun extension for REAPER.
+  - Pick a key and a scale. The grid shows the scale degrees across (I ii iii IV V vi vii°) and 21 chord types down: triads, power, sus, 6ths, 7ths, add9 and 9ths.
+  - Chords that use only notes of the scale are lit. The scale's own triad and seventh on each degree are shown in amber.
+  - Options: the octave, the voicing (root position or an inversion), and what the leftover oscillators play when a chord has 2 or 3 notes: the bass note one octave below, chord notes one octave above, or silence.
+  - **Balance levels** gives the chord oscillators the same level. **Turn Osc Sync off** appears when Sync is on, because a synced Osc 2 cannot play its own note.
+  - A click on a chord tunes the oscillators at once (sent to the Evolver when Live is on). Changing the octave, voicing or other options re-tunes them too. **OK**, Esc or a click outside keeps the chord; **Cancel** puts the oscillators back as they were. Hold **♪** to hear it.
+  - The lowest note goes to Osc 1. Fine tune, shape and glide are not changed.
 - **Live mode**: each change is sent at once as a SysEx *Program Parameter* message. Sending is throttled to about 12 ms per parameter.
 - **Incoming edits**: if the Evolver transmits parameter changes (as SysEx), the editor follows the front-panel knobs.
 
@@ -61,6 +68,11 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 - **🎲 Die** per track, with a strength slider: each played step moves by a random amount. At 100 % the values are fully random; in note mode the range is ± 1 octave. With Lock on, the results of a pitch track stay on the picked notes.
 - Tempo, Clock Divide, Trigger mode, Key Mode and Key Off/Transpose.
 - **Start/Stop** and **Reset** buttons, which act like the front-panel buttons. **▶■ Seq** is also available from every view.
+- **♫ Chords…**: a chord progression, one chord per step, with the same grid as the chord designer.
+  - Pick a step in the row of 16 above the grid, then click a chord: it goes on that step, and the next step is selected (← → also move).
+  - A step without a chord holds the one before it, so placing C, Am, F, G on steps 1, 5, 9 and 13 fills the bar.
+  - The 4 tracks become the 4 voices: Seq n drives Osc n Freq, each oscillator is set to the lowest note of its voice, and each step adds the interval above it. A voice can move up to 50 semitones (step 100 = 50 semitones). A warning shows when a voicing goes beyond.
+  - The tracks switch to note mode. Off and Reset steps are kept. **Cancel** puts back the tracks, their destinations and the oscillators.
 
 ### Library (view *Library*)
 - Four columns, banks A–D × 128 programs.
@@ -91,6 +103,14 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 ---
 
 ## Release notes
+
+### 2026-12-05
+**New**
+- **Chord designer** on the Oscillators panel: pick a chord from a key and scale (ChordGun-style grid), and the 4 oscillators take it at once. Voicing, octave and spare-oscillator options.
+- **Chord sequencer** (*♫ Chords…* in the Sequencer view): one chord per step, played by the 4 tracks on the 4 oscillators.
+
+**Changed**
+- The sources are split into `src/` (one CSS file, 14 scripts), and `build.js` makes the single-file `evolver-editor.html` from them. The file name lost its stray double dot (`evolver-editor..html`).
 
 ### 2026-11-27
 **Changed**
@@ -201,13 +221,50 @@ These values come from the Evolver manual but are ambiguous there. They have onl
 
 ---
 
+## Development
+
+The code lives in `src/`. `evolver-editor.html` at the root is **generated** from it: do not edit it by hand.
+
+```
+src/
+  index.html        page skeleton: bars, views, popups; loads the CSS and the scripts in order
+  css/editor.css    all the styles
+  js/
+    sysex.js        SysEx protocol: header, message types, DSI 7-to-8 packing, dump builders
+    params.js       parameter tables, value lists, display formats, Main parameters, Init patch, scales
+    state.js        the Evolvers (one per tab) and the shared settings, saved to localStorage
+    midi.js         Web MIDI: ports, sending (throttled live edits), requests, incoming messages
+    model.js        setParam / setStep: the single path for every change (store, redraw, send)
+    widgets.js      h() helper, knobs, selects, searchable mod picker, toggles, envelope graphs
+    sequencer.js    sequencer view: step grid, Play/Off/Reset, note mode, notes keyboard, dice
+    library.js      library view: names of the 4 x 128 programs
+    layout.js       the panels of the Program view
+    bars.js         tabs, MIDI bar, program bar, log, view switching
+    dialogs.js      Write, confirm box, Global popup
+    chords.js       chord designer popup
+    files.js        load / save .syx
+    main.js         wiring of the bar buttons, then start-up (loaded last)
+build.js            inlines src/ into evolver-editor.html
+```
+
+- **Work on `src/index.html`**: open it directly in Chrome. There is no build step to see a change, just reload the page.
+- The scripts are **classic scripts, not ES modules**, because Chrome refuses modules on `file://`. They share one global scope and are loaded in the order of `src/index.html`. Each file only declares constants and functions, and `main.js` starts the editor, so a file may use anything declared in another one.
+- **Build the release** with Node.js (16 or later, no `npm install` needed):
+
+```
+node build.js           # writes evolver-editor.html
+node build.js --watch   # rebuilds on every change in src/
+```
+
+Commit `evolver-editor.html` together with the `src/` change, so that the download stays a single working file.
+
 ## Contributing / new features
 
 This project was designed and written with **Claude** (Anthropic). If you want a new feature, the quickest route is:
 
 1. **Fork** this repository.
-2. Open `evolver-editor.html` with Claude (claude.ai, or Claude Code in your fork) and describe the feature you want, for example "add a Global panel for the MIDI clock settings" or "add bank backup to .syx".
-3. Test it with your Evolver. Pull requests are welcome if you think others will benefit.
+2. Open the project with Claude (Claude Code in your fork, or claude.ai with the relevant `src/` files) and describe the feature you want, for example "add bank backup to .syx".
+3. Run `node build.js`, then test it with your Evolver. Pull requests are welcome if you think others will benefit.
 
 Issues with clear hardware reports (OS version, what you clicked, what the Evolver displayed) are very welcome too.
 
