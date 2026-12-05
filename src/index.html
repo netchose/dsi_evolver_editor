@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evolver Web Editor</title>
+<!-- Development page: open it directly in Chrome. build.js inlines the CSS and scripts into evolver-editor.html. -->
+<link rel="stylesheet" href="css/editor.css">
+</head>
+<body>
+
+<header id="top">
+  <div class="brand">EVOLVER<span>web editor</span></div>
+  <nav id="tabs"></nav>
+  <label>UI size <select id="uiSize"><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="1.75">175%</option><option value="2">200%</option></select></label>
+  <div id="midiStatus">MIDI: starting…</div>
+</header>
+
+<section class="bar" id="instbar">
+  <label>Name <input type="text" id="instLabel" size="12"></label>
+  <label>MIDI In <select id="inSel"></select></label>
+  <label>MIDI Out <select id="outSel"></select></label>
+  <label>Channel <select id="chSel"></select></label>
+  <button id="btnIdent" title="Send a Universal Inquiry to check this port pair">Identify</button>
+  <span id="ident" class="badge">not checked</span>
+  <span title="MIDI in" class="led in" id="ledIn"></span><span title="MIDI out" class="led out" id="ledOut"></span>
+  <button id="btnGlobal" title="Edit the Evolver's global (Main) parameters: volume, transpose, MIDI clock, channel…">Global…</button>
+  <span style="flex:1"></span>
+  <button id="btnRemove" class="warn" title="Remove this Evolver from the editor">Remove</button>
+</section>
+
+<section class="bar" id="progbar">
+  <div id="views"><button data-v="lib">Library</button><button data-v="prog" class="on">Program</button><button data-v="seq">Sequencer</button></div>
+  <span class="sep"></span>
+  <span id="progLoc">—</span>
+  <span class="stepper">
+    <button id="btnPrev" title="Previous program (loads it from the Evolver)">−</button>
+    <input type="text" id="progName" maxlength="16" placeholder="program name" spellcheck="false">
+    <button id="btnNext" title="Next program (loads it from the Evolver)">+</button>
+  </span>
+  <label>Bank <select id="bankSel"></select></label>
+  <label>Prog <select id="progSel"></select></label>
+  <button id="btnGet" title="Program change to Bank/Prog, then receive it">Get</button>
+  <span class="sep"></span>
+  <button id="btnReceive" title="Receive the edit buffer from the Evolver">Receive</button>
+  <button id="btnSend" title="Send the editor content to the Evolver edit buffer (not saved)">Send</button>
+  <button id="btnWrite" class="warn" title="Store the program on the Evolver: choose the destination bank and program">Write…</button>
+  <label title="Send each edit to the Evolver as you turn a knob"><input type="checkbox" id="live" checked> Live</label>
+  <button id="btnRun" title="Start / stop the Evolver sequencer">▶■ Seq</button>
+  <button id="btnNote" title="Hold to play C3 on the selected channel">♪ Test</button>
+  <span class="sep"></span>
+  <button id="btnInit" title="Start from a basic patch: 1 saw oscillator, filter open, plain VCA">Init</button>
+  <button id="btnLoad">Load .syx</button>
+  <button id="btnSave">Save .syx</button>
+  <select id="copySel" title="Copy this program to another Evolver"></select>
+  <input type="file" id="file" accept=".syx,.mid,application/octet-stream" hidden>
+</section>
+<div id="warn"></div>
+
+<main id="editor"></main>
+<main id="seqview" hidden></main>
+<main id="libview" hidden></main>
+<footer id="log">Ready.</footer>
+
+<div id="gmodal" class="modal" hidden><div class="box">
+  <h2 id="gTitle">Global parameters</h2>
+  <div class="hint" id="gStatus"></div>
+  <div class="gbody" id="gBody"></div>
+  <div class="btns" style="margin-top:1.167rem"><button id="gReload" title="Request the Main parameters from the Evolver again">Reload</button><button id="gClose">Close</button></div>
+</div></div>
+<div id="cmodal" class="modal" hidden><div class="box">
+  <h2 id="cTitle">Chord designer</h2>
+  <div class="ctools" id="cTools"></div>
+  <div id="cSteps" hidden></div>
+  <div class="cgridc" id="cGrid"></div>
+  <div class="ctools"><span id="cName">—</span><div class="cprev" id="cPrev"></div></div>
+  <div class="ctools" id="cOpts"></div>
+  <div class="hint" id="cHint"></div>
+  <div class="btns"><button id="cPlay" title="Hold to play C3 and hear the chord">♪ Hold to play</button><span style="flex:1"></span><button id="cCancel" title="Put the oscillators back as they were">Cancel</button><button id="cOk" title="Keep the chord and close">OK</button></div>
+</div></div>
+<div id="wmodal" class="modal" hidden><div class="box">
+  <h2>Write program</h2>
+  <div class="wgrid">
+    <label>Name <input type="text" id="wName" maxlength="16" spellcheck="false"></label>
+    <label>Bank <select id="wBank"></select></label>
+    <label>Prog <select id="wProg"></select></label>
+  </div>
+  <p id="wInfo"></p>
+  <div class="btns"><button id="wCancel">Cancel</button><button id="wOk" class="warn">Write</button></div>
+</div></div>
+<div id="modal" class="modal" hidden><div class="box"><p id="modalText"></p><div class="btns"><button id="modalNo">Cancel</button><button id="modalYes" class="warn">Confirm</button></div></div></div>
+
+<!-- Classic scripts (not ES modules, which Chrome blocks on file://). They share one global scope and are
+     loaded in this order; each only declares things, and main.js starts the editor. -->
+<script src="js/sysex.js"></script>
+<script src="js/params.js"></script>
+<script src="js/state.js"></script>
+<script src="js/midi.js"></script>
+<script src="js/model.js"></script>
+<script src="js/widgets.js"></script>
+<script src="js/sequencer.js"></script>
+<script src="js/library.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/bars.js"></script>
+<script src="js/dialogs.js"></script>
+<script src="js/chords.js"></script>
+<script src="js/files.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
