@@ -93,6 +93,7 @@ buildEditor();
 buildLibrary();
 buildGlobal();
 buildChord();
+buildFm();
 buildSnaps();
 wire();
 setView(state.view || 'prog');

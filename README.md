@@ -48,9 +48,14 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
   - Pick a key and a scale. The grid shows the scale degrees across (I ii iii IV V vi vii°) and 21 chord types down: triads, power, sus, 6ths, 7ths, add9 and 9ths.
   - Chords that use only notes of the scale are lit. The scale's own triad and seventh on each degree are shown in amber.
   - Options: the octave, the voicing (root position or an inversion), and what the leftover oscillators play when a chord has 2 or 3 notes: the bass note one octave below, chord notes one octave above, or silence.
-  - **Balance levels** gives the chord oscillators the same level. **Turn Osc Sync off** appears when Sync is on, because a synced Osc 2 cannot play its own note.
+  - **Balance levels** gives the chord oscillators the same level. When it is off, the oscillator levels are not changed (useful when an LFO or the sequencer drives them); only a spare oscillator set to *Silent* is turned down to 0. **Turn Osc Sync off** appears when Sync is on, because a synced Osc 2 cannot play its own note.
   - A click on a chord tunes the oscillators at once (sent to the Evolver when Live is on). Changing the octave, voicing or other options re-tunes them too. **OK**, Esc or a click outside keeps the chord; **Cancel** puts the oscillators back as they were. Hold **♪** to hear it.
   - The lowest note goes to Osc 1. Fine tune, shape and glide are not changed.
+- **≈ FM…** (on the *Osc 3 & 4 Mods* panel): the FM designer, to tune Osc 3 and Osc 4 together. It is a floating panel like the snapshots: the editor stays usable while it is open, and its knobs and those of the main view follow each other.
+  - A pad: Osc 3 pitch across, Osc 4 pitch up (Freq + Fine). Click or drag to move both by semitones; **Shift + drag** moves them by cents; **Alt + drag** moves the pair while keeping its interval. Arrow keys: ← → Osc 3, ↑ ↓ Osc 4 (Shift = 1 cent).
+  - The diagonals are the frequency ratios Osc 4 : Osc 3 (1:1, 2:1, 3:1… 3:2, 5:4, 7:4… and the other way round). On one of them the FM spectrum is harmonic. With **Snap to ratios**, the point sticks to the lines while you drag, and Osc 4 Fine takes the exact ratio (3:1 = 19 semitones + 2 cents).
+  - The read-out gives both notes, the interval and the ratio, with the nearest simple ratio and how far it is in cents. **Zoom** shows C0–C10 or 4, 2 or 1 octaves around the point.
+  - Beside the pad: Fine, Wave, Level, FM and Ring Mod of each oscillator. The **🎲** next to each Wave knob picks a random waveform (any of the 128, never the current one). **⟲ Revert** puts Osc 3 and Osc 4 Freq / Fine back as they were when the panel opened. Hold **♪** to hear it.
 - **Live mode**: each change is sent at once as a SysEx *Program Parameter* message. Sending is throttled to about 12 ms per parameter.
 - **Incoming edits**: if the Evolver transmits parameter changes (as SysEx), the editor follows the front-panel knobs.
 
@@ -109,6 +114,13 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 ---
 
 ## Release notes
+
+### 2026-12-11
+**New**
+- **FM designer** (*≈ FM…* on the Osc 3 & 4 Mods panel): a pad to tune Osc 3 and Osc 4 together, with the frequency ratio lines, a snap to exact ratios and the FM / ring mod knobs at hand. It floats over the editor without blocking it.
+
+**Changed**
+- Chord designer: with *Balance levels* off, the oscillator levels are no longer changed (a level at 0 driven by an LFO or the sequencer stays at 0).
 
 ### 2026-12-05
 **New**

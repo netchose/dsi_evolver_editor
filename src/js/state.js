@@ -50,7 +50,7 @@ function save(){
   saveTimer = setTimeout(() => {
     try {
       const clean = state.instances.map(i => Object.fromEntries(Object.entries(i).filter(([k]) => !k.startsWith('_'))));
-      localStorage.setItem(STORE_KEY, JSON.stringify({ active: state.active, view: state.view, ui: state.ui, keys: state.keys, lock: state.lock, chord: state.chord, snapOpen: state.snapOpen, snapAll: state.snapAll, snapPos: state.snapPos, instances: clean }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ active: state.active, view: state.view, ui: state.ui, keys: state.keys, lock: state.lock, chord: state.chord, snapOpen: state.snapOpen, snapAll: state.snapAll, snapPos: state.snapPos, fm: state.fm, instances: clean }));
     } catch (e) {}
   }, 400);
 }

@@ -275,3 +275,40 @@ button.big{padding:0.4rem 1rem}
 .srow .sdel{padding:0 0.417rem;color:var(--dim);border-color:transparent;background:transparent}
 .srow .sdel:hover{color:var(--bad);border-color:var(--bad)}
 .sempty{padding:0.5rem}
+
+/* FM designer: floating panel like the snapshots; pad = Osc 3 across, Osc 4 up, ratio diagonals */
+#fmpanel{position:fixed;right:1rem;top:9rem;z-index:9;max-width:calc(100vw - 2rem);max-height:calc(100vh - 2rem);overflow:auto;display:flex;flex-direction:column;gap:0.5rem;padding:0.5rem 0.667rem 0.667rem;background:var(--panel);border:1px solid var(--acc);border-radius:0.5rem;box-shadow:0 0.5rem 1.5rem #000c}
+#fmpanel[hidden]{display:none}
+#fmpanel .shead{display:flex;align-items:center;gap:0.667rem;cursor:move;user-select:none}
+#fmpanel .shead b{font-size:0.833rem;letter-spacing:.14em;color:var(--acc);text-transform:uppercase}
+#fmWhere{font-family:var(--mono);font-size:0.833rem;color:var(--cool);white-space:nowrap}
+#fmClose{padding:0 0.5rem}
+#fmpanel .stools{display:flex;align-items:center;gap:0.667rem}
+#fmpanel .stools button{white-space:nowrap}
+#fmpanel select{background:#0f1215;color:var(--acc);border-color:#30363f}
+#fmpanel .hint{max-width:36rem}
+#btnFm.on{background:var(--acc-dim);border-color:var(--acc);color:#fff}
+.fmbody{display:flex;gap:0.667rem;align-items:flex-start}
+.fmleft{display:flex;flex-direction:column;gap:0.333rem}
+.fmpad{width:24rem;height:24rem;display:block;background:#0f1215;border:1px solid var(--edge);border-radius:0.333rem;cursor:crosshair;touch-action:none;user-select:none}
+.fmpad:focus{outline:none;border-color:var(--acc)}
+.fmpad .oct{stroke:#2d343e;stroke-width:1}
+.fmpad .semi{stroke:#1d2229;stroke-width:1}
+.fmpad .ax{fill:var(--dim);font-size:9px;font-family:var(--mono)}
+.fmpad .ratio{stroke:var(--cool);stroke-width:1;opacity:.22}
+.fmpad .ratio.main{opacity:.5}
+.fmpad .ratio.on{stroke:var(--acc);opacity:1;stroke-width:1.5}
+.fmpad .rl{fill:var(--cool);font-size:9px;font-family:var(--mono);opacity:.8}
+.fmpad .rl.on{fill:var(--acc);opacity:1;font-weight:700}
+.fmpad .cross{stroke:#fff;stroke-width:1;stroke-dasharray:2 3;opacity:.35}
+.fmpad .pt{fill:var(--acc);stroke:#fff;stroke-width:1.5}
+.fmpad .pt.exact{fill:var(--ok)}
+#fmRead{display:flex;flex-wrap:wrap;gap:0.25rem 0.833rem;width:24rem;font-family:var(--mono);font-size:0.833rem;color:#fff}
+#fmRead i{font-style:normal;color:var(--dim)}
+#fmRead b{color:var(--acc);font-weight:600}
+#fmRead b.ok{color:var(--ok)}
+.fmknobs{display:flex;gap:0.25rem}
+.fmcol{display:flex;flex-direction:column;align-items:center}
+.fmwave{position:relative}
+.fmdie{position:absolute;top:0;right:-0.25rem;padding:0 0.2rem;font-size:0.833rem;line-height:1.2}
+.fmct{font-size:0.75rem;letter-spacing:.14em;color:var(--acc);text-transform:uppercase;font-weight:600}

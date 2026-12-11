@@ -15,9 +15,10 @@ function buildEditor(){
     prow(
       withBtn(panel('Oscillators', row(vcol(osc(1), osc(2), osc(3), osc(4)), vcol(B(65, 'Sync'), K(69, 'Osc Slop'), K(60, 'Noise Level')))),
         h('button', { class: 'hbtn', title: 'Chord designer: tune the 4 oscillators to a chord picked from a scale', onclick: () => openChord('osc') }, '♫ Chord…')),
-      panel('Osc 3 & 4 Mods',
+      withBtn(panel('Osc 3 & 4 Mods',
         row(K(73, 'FM 4>3'), K(75, 'RM 4>3'), S(74, 'Shape Mod 3')),
         row(K(77, 'FM 3>4'), K(79, 'RM 3>4'), S(78, 'Shape Mod 4'))),
+        h('button', { class: 'hbtn', id: 'btnFm', title: 'FM designer: tune Osc 3 and Osc 4 together on a pad (the panel stays open while you edit)', onclick: () => toggleFm() }, '≈ FM…')),
       panel('Low Pass Filter',
         row(K(16, 'Frequency'), K(22, 'Resonance'), K(17, 'Env Amount'), K(81, 'Velocity')),
         row(K(23, 'Key Amount'), K(82, 'Audio Mod'), K(83, 'L/R Split'), B(80, 'Poles')),

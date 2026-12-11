@@ -78,12 +78,14 @@ function findChord(inst, c){
 }
 
 /* ------------------------- applying ------------------------- */
-// Oscillator levels: the chord voices must be heard. With Balance, every voice gets the loudest level already set.
+// Oscillator levels. Without Balance they are left as they are (a level of 0 may be on purpose, with the
+// level driven by an LFO, the sequencer or a mod slot); only a spare voice set to Silent is turned off.
+// With Balance, every chord voice gets the loudest level already set and the others are silenced.
 function setLevels(inst, voices){
   const level = Math.max(...[0, 1, 2, 3].map(o => cSnap.data[o * 4 + 3])) || 80;
   voices.forEach((on, o) => {
     if (!on) setParam(inst, o * 4 + 3, 0);
-    else if (state.chord.bal || !inst.data[o * 4 + 3]) setParam(inst, o * 4 + 3, level);
+    else if (state.chord.bal) setParam(inst, o * 4 + 3, level);
   });
   setParam(inst, 65, $('#cSync').checked ? 0 : cSnap.data[65]);
 }
