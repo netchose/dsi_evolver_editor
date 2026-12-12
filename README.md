@@ -86,6 +86,21 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 - Click selects a program. Double-click does a program change and loads that program into the editor.
 - A filter box searches by name or location.
 
+### Waveform designer (view *Waveform*)
+Edits the digital waveshapes played by Osc 3 and Osc 4. A waveshape is one cycle of 128 samples. Waves 1–96 (**R-01…R-96**) are in ROM and read only; waves 97–128 (**U-97…U-128**) are user waves and can be written. The Evolver ships with U-97…U-128 equal to R-01…R-32. The wave being edited is shared by every Evolver; Receive and Send use the Evolver of the current tab.
+
+- **Slot**, **Receive** (asks the Evolver for that waveshape) and **Send to slot…** (user slots only, with a confirm box). There is no edit buffer for waves: a wave sent to a slot replaces the one there at once, and every program that uses the slot sounds different.
+- **Load .syx / Save .syx**: single waveshape dumps. **Start from…**: sine, saw, square, triangle or silence.
+- **Use on Osc 3** sets Osc 3 Shape of the current program to the slot. Hold **♪ Evolver** to play C3 on the synth.
+- **Pencil**: drag on the waveform to draw (samples skipped by a fast move are joined by a line); **Shift + drag** draws a straight line from where you pressed. Point at the wave to read a sample.
+- **Harmonics 1–64**: drag the bars up or down to set their level, or across to set several. Each harmonic keeps its phase; the bottom turns it off. Scale in dB (60 dB) or linear. A warning shows while the result goes past full scale.
+- **Tools**: Normalize, Remove DC, Invert, Reverse, ◀ ▶ (rotate by 1 sample, Shift: 8), Mirror (symmetric wave), Odd only (odd harmonics only, hollow sound), 🎲 Random.
+- **Shape** sliders, live and non-destructive: **Drive** (soft saturation), **Fold** (wavefolding), **Smooth** (removes the high harmonics), **Bits** (16 down to 1). **Wave B**: **→ B** keeps the wave shown as B, **⇄** swaps A and B, and **Mix A→B** morphs between them, by samples or by harmonic levels. The result is what is drawn, heard, saved and sent; the source shows dotted behind it. Pencil, harmonic bars and tools first make the result the new source and put the sliders back to neutral (as **Apply** does). **Reset** or a double-click on a slider puts it back to neutral.
+- **Undo / Redo** (Ctrl+Z / Ctrl+Y), 100 levels, covering every edit and the sliders.
+- **Preview**: **▶ Play** (or Space) plays the wave in the browser at the chosen note and volume, and follows every edit while it plays. It is band-limited (built from the harmonics); the Evolver is not, so high notes sound brighter on the synth.
+- **Info**: peak, min / max, DC offset, RMS, and whether the wave is 12 bit (like the ROM waves) or 16 bit.
+- The waveform and the harmonics can be resized with the grip under each. A double-click on a grip lines the bottom up with the side panel. The sizes are kept.
+
 ### Program management
 - **Get**: Bank Select (CC 32) and Program Change, then requests the edit buffer and the name.
 - **− / +** on either side of the program name: go to the previous or next program, the same way as **Get**. It wraps across banks (A128 → B001, A001 → D128).
@@ -114,6 +129,10 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 ---
 
 ## Release notes
+
+### 2026-12-12
+**New**
+- **Waveform designer** (view *Waveform*): receive, display, send and save the Evolver's waveshapes (user waves U-97…U-128 can be written). Pencil, draggable harmonic bars, tools (normalize, mirror, odd harmonics…), live Shape sliders (drive, fold, smooth, bits, morph to a wave B), undo / redo, and a preview played in the browser.
 
 ### 2026-12-11
 **New**
@@ -209,6 +228,8 @@ All Evolver messages start with `F0 01 20 01 <type>` and end with `F7`. In that 
 | `06` | Request edit buffer | — | Receive, Get |
 | `08` | Sequence step parameter | `step` (0–63) `vL` `vH` | live sequencer edits |
 | `09` | Main parameter | `pp` (0–14) `vL` `vH` | Global popup |
+| `0A` | Waveshape dump | `wave` (0–127) + 293 packed bytes | Waveform view: Send to slot (96–127 only), received, .syx |
+| `0B` | Request waveshape dump | `wave` (0–127) | Waveform view: Receive |
 | `0E` | Request main parameters | — | find the current bank/program |
 | `0F` | Main parameter dump | 16 × (LS, MS) nibbles | bank = param 1, program = param 0; Global popup |
 | `10` | Request program name | `bank` `prog` | library, Get, Receive |
@@ -228,9 +249,13 @@ Each 7 data bytes are sent as 8 MIDI bytes. The first byte of each packet holds 
   - Step values: `0–100` · `101` = **RST** (end of sequence) · `102` = **OFF** (rest, Seq 1 only).
 - The program name is **not** part of the dump. It is exchanged with message types `10`/`11`.
 
+### Waveshape data
+- 128 signed 16-bit words, each sent LS byte then MS byte: 256 data bytes, packed to **293** bytes (36 full packets + 1 packet of 4 bytes).
+- Waveshape number 0–127 = waves 1–128. The Evolver stores only 96–127 (user waves 97–128) and ignores the others.
+- The ROM waves are 12 bit two's complement (as in the Prophet-VS); user waves can use the full 16 bits.
+
 ### Not implemented (yet)
 - Full bank dumps (program data for whole banks) and bank `.syx` files.
-- Waveshape (user wave 97–128) dumps.
 
 ### Known uncertainties
 These values come from the Evolver manual but are ambiguous there. They have only been partly checked against hardware:
@@ -261,6 +286,8 @@ src/
     bars.js         tabs, MIDI bar, program bar, log, view switching
     dialogs.js      Write, confirm box, Global popup
     chords.js       chord designer popup
+    fm.js           FM designer panel: Osc 3 / Osc 4 pitch pad with ratio lines
+    wave.js         waveform view: waveshape SysEx, pencil, harmonics, tools, Shape chain, undo, Web Audio preview
     snapshots.js    snapshots panel: program versions in localStorage, export / import JSON
     files.js        load / save .syx
     main.js         wiring of the bar buttons, then start-up (loaded last)
@@ -292,7 +319,7 @@ Issues with clear hardware reports (OS version, what you clicked, what the Evolv
 
 **Use this editor at your own risk.** The author accepts no liability for any damage or loss that results from using it, in particular:
 
-- **Data loss.** *Write…* and incoming dumps overwrite programs on the synth, and you cannot undo this from the editor.
+- **Data loss.** *Write…* and incoming dumps overwrite programs on the synth, and *Send to slot…* overwrites a user waveshape. You cannot undo this from the editor.
 - **Unexpected behaviour** of your Evolver or of other MIDI equipment.
 - **Hardware damage of any kind.**
 
