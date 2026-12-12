@@ -110,6 +110,7 @@ function handle(inst, d){
     case T.PARAM:     setParam(inst, body[0], body[1] | (body[2] << 4), false); break;
     case T.SEQ_PARAM: setStep(inst, body[0], body[1] | (body[2] << 4), false); break;
     case T.MAIN_PARAM: if (inst._main && body[0] < 15){ inst._main[body[0]] = body[1] | (body[2] << 4); if (inst === gInst) renderGlobal(); } break;
+    case T.WAVE_DUMP: waveReceived(inst, body); break;
     case T.EDIT_DUMP: loadData(inst, unpack(body), 'edit buffer received'); break;
     case T.PROG_DUMP: inst.bank = body[0]; inst.prog = body[1]; loadData(inst, unpack(body.slice(2)), `program ${locName(body[0], body[1])} received`); break;
     case T.MAIN_DUMP: {

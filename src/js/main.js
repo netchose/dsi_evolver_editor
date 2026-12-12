@@ -94,6 +94,7 @@ buildLibrary();
 buildGlobal();
 buildChord();
 buildFm();
+buildWave();
 buildSnaps();
 wire();
 setView(state.view || 'prog');

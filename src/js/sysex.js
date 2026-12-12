@@ -8,7 +8,8 @@
 
 const HDR = [0xF0, 0x01, 0x20, 0x01];
 const T = { PARAM:0x01, PROG_DUMP:0x02, EDIT_DUMP:0x03, REQ_PROG:0x05, REQ_EDIT:0x06, SEQ_PARAM:0x08, MAIN_PARAM:0x09,
-            REQ_MAIN:0x0E, MAIN_DUMP:0x0F, REQ_NAME:0x10, NAME_DUMP:0x11, RESET:0x04, START_STOP:0x12 };
+            REQ_MAIN:0x0E, MAIN_DUMP:0x0F, REQ_NAME:0x10, NAME_DUMP:0x11, RESET:0x04, START_STOP:0x12,
+            WAVE_DUMP:0x0A, REQ_WAVE:0x0B };
 const DATA_LEN = 192;           // 128 program params + 64 sequencer steps
 const PACKED_LEN = 220;
 

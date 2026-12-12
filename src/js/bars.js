@@ -68,7 +68,8 @@ function checkConflicts(){
 }
 function setView(v){
   state.view = v; save();
-  $('#editor').hidden = v !== 'prog'; $('#seqview').hidden = v !== 'seq'; $('#libview').hidden = v !== 'lib';
+  $('#editor').hidden = v !== 'prog'; $('#seqview').hidden = v !== 'seq'; $('#libview').hidden = v !== 'lib'; $('#waveview').hidden = v !== 'wave';
+  if (v === 'wave') renderWave(); else waveToggle(false);
   if (v === 'lib') refreshLibrary();
   document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
 }

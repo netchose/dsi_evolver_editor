@@ -320,6 +320,34 @@ button.big{padding:0.4rem 1rem}
 .fmwave{position:relative}
 .fmdie{position:absolute;top:0;right:-0.25rem;padding:0 0.2rem;font-size:0.833rem;line-height:1.2}
 .fmct{font-size:0.75rem;letter-spacing:.14em;color:var(--acc);text-transform:uppercase;font-weight:600}
+
+/* waveform view */
+#waveview{padding:0.833rem 1rem;display:flex;flex-direction:column;gap:0.667rem}
+#waveview[hidden]{display:none}
+.wvbar{display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap}
+.wvbar .sep{width:1px;height:1.833rem;background:var(--edge)}
+.wvbar button:disabled{opacity:.4;cursor:not-allowed;border-color:var(--edge)}
+.wvmain{display:flex;gap:0.667rem;align-items:stretch}
+.wvpanel{flex:1;min-width:0}
+.wvside{width:17rem;gap:0.5rem}
+.wvside label{justify-content:space-between}
+.wvside input[type=range]{flex:1}
+#wvPlay.on{background:var(--acc-dim);border-color:var(--acc);color:#fff}
+.wvtitle{margin-left:0.833rem;color:var(--dim);letter-spacing:.04em;text-transform:none;font-weight:400}
+.wvplot{width:100%;height:22rem;display:block;background:#0f1215;border:1px solid var(--edge);border-radius:0.333rem;cursor:crosshair}
+.wvplot .q{stroke:#1d2229;stroke-width:1;vector-effect:non-scaling-stroke}
+.wvplot .zero{stroke:#2d343e;stroke-width:1;vector-effect:non-scaling-stroke}
+.wvplot .wvline{fill:none;stroke:var(--acc);stroke-width:2;vector-effect:non-scaling-stroke}
+.wvplot .wvfill{fill:var(--acc);opacity:.12;stroke:none}
+.wvplot .hov{fill:#fff;opacity:.12}
+.wvread{font-family:var(--mono);color:var(--dim);font-size:0.833rem;margin-top:0.333rem;white-space:pre}
+.wvinfo{display:grid;gap:0.2rem;font-family:var(--mono);font-size:0.917rem}
+.wvinfo i{color:var(--dim);font-style:normal;display:inline-block;width:6.5rem}
+.wvspec{width:100%;height:9rem;display:block;background:#0f1215;border:1px solid var(--edge);border-radius:0.333rem}
+.wvspec .q{stroke:#1d2229;stroke-width:1;vector-effect:non-scaling-stroke}
+.wvspec rect.odd{fill:var(--cool)}
+.wvspec rect.even{fill:var(--cool);opacity:.65}
+.wvspec rect:hover{fill:var(--acc);opacity:1}
 </style>
 </head>
 <body>
@@ -345,7 +373,7 @@ button.big{padding:0.4rem 1rem}
 </section>
 
 <section class="bar" id="progbar">
-  <div id="views"><button data-v="lib">Library</button><button data-v="prog" class="on">Program</button><button data-v="seq">Sequencer</button></div>
+  <div id="views"><button data-v="lib">Library</button><button data-v="prog" class="on">Program</button><button data-v="seq">Sequencer</button><button data-v="wave" title="Waveform designer: the 128 waveshapes of Osc 3 / Osc 4">Waveform</button></div>
   <span class="sep"></span>
   <span id="progLoc">—</span>
   <span class="stepper">
@@ -377,6 +405,7 @@ button.big{padding:0.4rem 1rem}
 <main id="editor"></main>
 <main id="seqview" hidden></main>
 <main id="libview" hidden></main>
+<main id="waveview" hidden></main>
 <footer id="log">Ready.</footer>
 
 <aside id="snappanel" hidden>
@@ -433,7 +462,8 @@ button.big{padding:0.4rem 1rem}
 
 const HDR = [0xF0, 0x01, 0x20, 0x01];
 const T = { PARAM:0x01, PROG_DUMP:0x02, EDIT_DUMP:0x03, REQ_PROG:0x05, REQ_EDIT:0x06, SEQ_PARAM:0x08, MAIN_PARAM:0x09,
-            REQ_MAIN:0x0E, MAIN_DUMP:0x0F, REQ_NAME:0x10, NAME_DUMP:0x11, RESET:0x04, START_STOP:0x12 };
+            REQ_MAIN:0x0E, MAIN_DUMP:0x0F, REQ_NAME:0x10, NAME_DUMP:0x11, RESET:0x04, START_STOP:0x12,
+            WAVE_DUMP:0x0A, REQ_WAVE:0x0B };
 const DATA_LEN = 192;           // 128 program params + 64 sequencer steps
 const PACKED_LEN = 220;
 
@@ -680,7 +710,7 @@ function save(){
   saveTimer = setTimeout(() => {
     try {
       const clean = state.instances.map(i => Object.fromEntries(Object.entries(i).filter(([k]) => !k.startsWith('_'))));
-      localStorage.setItem(STORE_KEY, JSON.stringify({ active: state.active, view: state.view, ui: state.ui, keys: state.keys, lock: state.lock, chord: state.chord, snapOpen: state.snapOpen, snapAll: state.snapAll, snapPos: state.snapPos, fm: state.fm, instances: clean }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ active: state.active, view: state.view, ui: state.ui, keys: state.keys, lock: state.lock, chord: state.chord, snapOpen: state.snapOpen, snapAll: state.snapAll, snapPos: state.snapPos, fm: state.fm, wave: state.wave, instances: clean }));
     } catch (e) {}
   }, 400);
 }
@@ -800,6 +830,7 @@ function handle(inst, d){
     case T.PARAM:     setParam(inst, body[0], body[1] | (body[2] << 4), false); break;
     case T.SEQ_PARAM: setStep(inst, body[0], body[1] | (body[2] << 4), false); break;
     case T.MAIN_PARAM: if (inst._main && body[0] < 15){ inst._main[body[0]] = body[1] | (body[2] << 4); if (inst === gInst) renderGlobal(); } break;
+    case T.WAVE_DUMP: waveReceived(inst, body); break;
     case T.EDIT_DUMP: loadData(inst, unpack(body), 'edit buffer received'); break;
     case T.PROG_DUMP: inst.bank = body[0]; inst.prog = body[1]; loadData(inst, unpack(body.slice(2)), `program ${locName(body[0], body[1])} received`); break;
     case T.MAIN_DUMP: {
@@ -1549,7 +1580,8 @@ function checkConflicts(){
 }
 function setView(v){
   state.view = v; save();
-  $('#editor').hidden = v !== 'prog'; $('#seqview').hidden = v !== 'seq'; $('#libview').hidden = v !== 'lib';
+  $('#editor').hidden = v !== 'prog'; $('#seqview').hidden = v !== 'seq'; $('#libview').hidden = v !== 'lib'; $('#waveview').hidden = v !== 'wave';
+  if (v === 'wave') renderWave(); else waveToggle(false);
   if (v === 'lib') refreshLibrary();
   document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
 }
@@ -2182,6 +2214,258 @@ function renderFm(){
 }
 </script>
 <script>
+/* ---- js/wave.js ---- */
+/* Evolver Web Editor — wave.js
+ * Waveform view: the 128 digital waveshapes of Osc 3 / Osc 4 (any Evolver model).
+ * A waveshape is 128 signed 16-bit words, sent LS byte then MS byte (256 bytes, packed MS bit to 293):
+ *   request  F0 01 20 01 0B <wave 0-127> F7
+ *   dump     F0 01 20 01 0A <wave 0-127> <293 packed bytes> F7
+ * Waves 1–96 (0–95) are ROM, 12 bit; only 97–128 (96–127) are user waves and can be written, in 16 bit.
+ * A dump sent to a user slot is stored there at once: there is no edit buffer for waves.
+ * The wave being edited is shared by every Evolver (state.wave); Receive / Send use the current Evolver.
+ * Preview: Web Audio plays the wave in a loop (band-limited, from its harmonics), apart from the synth.
+ */
+'use strict';
+
+const WAVE_LEN = 128;
+const WAVE_USER = 96;                                    // first user slot (0-based): U-97
+const newWaveUi = () => ({ slot: 127, data: waveShape('sine'), src: 'sine', note: 57, vol: 0.25 });
+
+// a few start shapes, full scale (a hair under, so that +1 fits 16 bit)
+function waveShape(kind){
+  const A = 32767;
+  return Array.from({ length: WAVE_LEN }, (_, n) => {
+    const t = n / WAVE_LEN;
+    switch (kind){
+      case 'saw':      return Math.round(A * (1 - 2 * t));
+      case 'square':   return t < 0.5 ? A : -A;
+      case 'triangle': return Math.round(A * (t < 0.25 ? 4 * t : t < 0.75 ? 2 - 4 * t : 4 * t - 4));
+      case 'silence':  return 0;
+      default:         return Math.round(A * Math.sin(2 * Math.PI * t));
+    }
+  });
+}
+
+/* ------------------------- SysEx ------------------------- */
+const waveRequest = slot => [...HDR, T.REQ_WAVE, slot & 0x7F, 0xF7];
+function waveDump(slot, data){
+  const bytes = [];
+  data.forEach(v => { v = Math.max(-32768, Math.min(32767, Math.round(v))) & 0xFFFF; bytes.push(v & 0xFF, v >> 8); });
+  return [...HDR, T.WAVE_DUMP, slot & 0x7F, ...pack(bytes), 0xF7];
+}
+// body = the bytes after the message type, without F7: <slot> <packed data>
+function waveDecode(body){
+  const bytes = unpack(body.slice(1));
+  if (bytes.length < WAVE_LEN * 2) return null;
+  return { slot: body[0], data: Array.from({ length: WAVE_LEN }, (_, i) => { const v = bytes[2 * i] | (bytes[2 * i + 1] << 8); return v >= 0x8000 ? v - 0x10000 : v; }) };
+}
+const waveName = slot => (slot < WAVE_USER ? 'R-' : 'U-') + String(slot + 1).padStart(2, '0');
+
+/* ------------------------- view ------------------------- */
+const WV_W = 512, WV_H = 220, SP_H = 120, SP_N = 64;
+let wvHover = -1;
+
+function buildWave(){
+  state.wave = Object.assign(newWaveUi(), state.wave || {});
+  if (!Array.isArray(state.wave.data) || state.wave.data.length !== WAVE_LEN) state.wave.data = waveShape('sine');
+  const w = state.wave, v = $('#waveview');
+
+  const slot = h('select', { id: 'wvSlot', title: 'Waveshape number on the Evolver: R = ROM (read only), U = user (can be written)',
+    onchange: e => { w.slot = +e.target.value; save(); renderWave(); } });
+  for (let i = 0; i < 128; i++) slot.append(h('option', { value: i }, waveName(i) + (i === WAVE_USER ? '  (user)' : '')));
+  const start = h('select', { title: 'Replace the wave with a basic shape', onchange: e => {
+    if (!e.target.value) return; waveSet(waveShape(e.target.value), e.target.value); e.target.value = ''; } },
+    h('option', { value: '' }, 'Start from…'), ['sine', 'saw', 'square', 'triangle', 'silence'].map(k => h('option', { value: k }, k)));
+  const note = h('select', { id: 'wvNote', title: 'Pitch of the preview', onchange: e => { w.note = +e.target.value; save(); wavePitch(); } });
+  for (let n = 24; n <= 96; n += 1) note.append(h('option', { value: n }, FMT.note(n - 12)));
+  const vol = h('input', { type: 'range', min: 0, max: 1, step: 0.01, id: 'wvVol', title: 'Preview volume',
+    oninput: e => { w.vol = +e.target.value; save(); waveVolume(); } });
+  const file = h('input', { type: 'file', accept: '.syx,application/octet-stream', hidden: '', onchange: e => {
+    const f = e.target.files[0]; if (f) f.arrayBuffer().then(waveLoadSyx); e.target.value = ''; } });
+
+  const svg = s('svg', { class: 'wvplot', viewBox: `0 0 ${WV_W} ${WV_H}`, preserveAspectRatio: 'none' });
+  svg.append(s('g', { class: 'wvgrid' }), s('path', { class: 'wvfill' }), s('path', { class: 'wvline' }), s('g', { class: 'wvcur' }));
+  svg.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(); wvHover = Math.max(0, Math.min(WAVE_LEN - 1, Math.floor((e.clientX - r.left) / r.width * WAVE_LEN))); renderWave(); });
+  svg.addEventListener('pointerleave', () => { wvHover = -1; renderWave(); });
+  const spec = s('svg', { class: 'wvspec', viewBox: `0 0 ${WV_W} ${SP_H}`, preserveAspectRatio: 'none' });
+
+  const play = h('button', { id: 'wvPlay', class: 'big', title: 'Preview the wave in the browser (Space)', onclick: () => waveToggle() }, '▶ Play');
+  const hold = h('button', { title: `Hold to play C3 on the Evolver with its current program (to hear the wave there, Osc 3 or 4 must use this slot: see "Use on Osc 3")` }, '♪ Evolver');
+  const off = () => { const i = cur(); send(i, [0x80 | (i.ch - 1), 48, 0]); };
+  hold.addEventListener('pointerdown', () => { const i = cur(); if (needOut(i)) send(i, [0x90 | (i.ch - 1), 48, 100]); });
+  hold.addEventListener('pointerup', off);
+  hold.addEventListener('pointerleave', e => { if (e.buttons) off(); });
+
+  v.append(
+    h('div', { class: 'wvbar' },
+      h('label', {}, 'Slot', slot),
+      h('button', { title: 'Ask the current Evolver for this waveshape', onclick: () => waveReceive(cur(), w.slot) }, 'Receive'),
+      h('button', { id: 'wvSend', class: 'warn', title: 'Store the wave in this user slot of the current Evolver (U-97 to U-128)', onclick: () => waveSend(cur(), w.slot) }, 'Send to slot…'),
+      h('span', { class: 'sep' }),
+      h('button', { title: 'Load a waveshape dump (.syx)', onclick: () => file.click() }, 'Load .syx'),
+      h('button', { title: 'Save the wave as a waveshape dump for this slot (.syx)', onclick: waveSaveSyx }, 'Save .syx'), file,
+      start,
+      h('span', { class: 'sep' }),
+      h('button', { title: 'Set Osc 3 Shape of the current program to this slot (sent to the edit buffer when Live is on)',
+        onclick: () => { const i = cur(); setParam(i, 10, w.slot); log(`${i.label}: Osc 3 now plays ${waveName(w.slot)}.`); } }, 'Use on Osc 3'),
+      hold),
+    h('div', { class: 'wvmain' },
+      h('div', { class: 'panel wvpanel' }, h('h3', {}, 'Waveform', h('span', { id: 'wvTitle', class: 'wvtitle' })), svg, h('div', { id: 'wvRead', class: 'wvread' })),
+      h('div', { class: 'panel wvside' }, h('h3', {}, 'Preview'),
+        play, h('label', {}, 'Note', note), h('label', {}, 'Volume', vol),
+        h('div', { class: 'hint' }, 'Plays the wave in the browser, from its harmonics: the Evolver itself does not band-limit its waves, so high notes sound brighter there.'),
+        h('h3', { style: 'margin-top:0.667rem' }, 'Info'), h('div', { id: 'wvInfo', class: 'wvinfo' }))),
+    h('div', { class: 'panel' }, h('h3', {}, 'Harmonics', h('span', { class: 'wvtitle' }, '1 – 64, level in dB (0 dB = the strongest)')), spec));
+
+  note.value = w.note; vol.value = w.vol;
+  document.addEventListener('keydown', e => {
+    if (state.view !== 'wave' || e.code !== 'Space' || e.target.closest('input, select, textarea')) return;
+    e.preventDefault(); waveToggle();
+  });
+}
+
+// the wave changed (any source): store, redraw, update the preview
+function waveSet(data, src, slot){
+  const w = state.wave;
+  w.data = data.slice(0, WAVE_LEN); w.src = src || '';
+  if (slot != null) w.slot = slot;
+  save(); renderWave(); waveUpdate();
+}
+
+function renderWave(){
+  const v = $('#waveview'); if (!v || v.hidden) return;
+  const w = state.wave, d = w.data, user = w.slot >= WAVE_USER;
+  $('#wvSlot').value = w.slot;
+  $('#wvSend').disabled = !user;
+  $('#wvSend').title = user ? `Store the wave in ${waveName(w.slot)} on the current Evolver` : 'ROM waves (R-01 to R-96) can not be written: choose a user slot, U-97 to U-128';
+  $('#wvTitle').textContent = `${waveName(w.slot)}${w.src ? '  ·  ' + w.src : ''}`;
+
+  // waveform: one step per sample, as the Evolver reads them
+  const X = i => i / WAVE_LEN * WV_W, Y = val => WV_H / 2 - val / 32768 * (WV_H / 2 - 4);
+  const [grid, , , curs] = v.querySelectorAll('.wvplot > g, .wvplot > path');
+  const svg = v.querySelector('.wvplot');
+  grid.textContent = '';
+  [-0.5, 0, 0.5].forEach(f => grid.append(s('line', { x1: 0, x2: WV_W, y1: Y(f * 32768), y2: Y(f * 32768), class: f ? 'q' : 'zero' })));
+  for (let k = 1; k < 4; k++) grid.append(s('line', { x1: X(k * 32), x2: X(k * 32), y1: 0, y2: WV_H, class: 'q' }));
+  let path = '';
+  d.forEach((val, i) => { path += `${i ? 'L' : 'M'}${X(i)} ${Y(val).toFixed(1)}H${X(i + 1)}`; });
+  svg.querySelector('.wvline').setAttribute('d', path);
+  svg.querySelector('.wvfill').setAttribute('d', `${path}V${Y(0)}H0Z`);
+  curs.textContent = '';
+  if (wvHover >= 0){
+    curs.append(s('rect', { x: X(wvHover), y: 0, width: WV_W / WAVE_LEN, height: WV_H, class: 'hov' }));
+    $('#wvRead').textContent = `sample ${wvHover + 1} / ${WAVE_LEN}   value ${d[wvHover]}   (${(d[wvHover] / 32768 * 100).toFixed(1)} %)`;
+  } else $('#wvRead').textContent = 'Point at the wave to read a sample.';
+
+  // harmonics
+  const hs = waveHarmonics(d), mags = hs.re.map((r, k) => Math.hypot(r, hs.im[k])).slice(1, SP_N + 1);
+  const top = Math.max(...mags, 1e-9), bw = WV_W / SP_N;
+  const sp = v.querySelector('.wvspec'); sp.textContent = '';
+  [-20, -40].forEach(db => sp.append(s('line', { x1: 0, x2: WV_W, y1: -db / 60 * SP_H, y2: -db / 60 * SP_H, class: 'q' })));
+  mags.forEach((m, k) => {
+    const db = m > 0 ? 20 * Math.log10(m / top) : -99, hgt = Math.max(0, (60 + db) / 60 * SP_H);
+    const r = s('rect', { x: k * bw + 1, y: SP_H - hgt, width: bw - 2, height: hgt, class: k % 2 ? 'even' : 'odd' });
+    const t = s('title'); t.textContent = `Harmonic ${k + 1}: ${db.toFixed(1)} dB`; r.append(t);
+    sp.append(r);
+  });
+
+  // info
+  const min = Math.min(...d), max = Math.max(...d), dc = d.reduce((a, b) => a + b, 0) / WAVE_LEN;
+  const rms = Math.sqrt(d.reduce((a, b) => a + b * b, 0) / WAVE_LEN);
+  const bits12 = d.every(x => (x & 0xF) === 0);
+  $('#wvInfo').innerHTML = '';
+  $('#wvInfo').append(...[
+    ['Peak', `${(Math.max(-min, max) / 32768 * 100).toFixed(1)} %`],
+    ['Min / max', `${min} / ${max}`],
+    ['DC offset', `${(dc / 32768 * 100).toFixed(2)} %`],
+    ['RMS', `${(rms / 32768 * 100).toFixed(1)} %`],
+    ['Resolution', bits12 ? '12 bit (low 4 bits zero)' : '16 bit'],
+  ].map(([k, val]) => h('div', {}, h('i', {}, k), val)));
+}
+
+// Fourier series of one cycle: x[n] = Σ re[k]·cos(2πkn/N) + im[k]·sin(2πkn/N), k = 0..N/2
+function waveHarmonics(d){
+  const N = d.length, H = N / 2, re = new Float32Array(H + 1), im = new Float32Array(H + 1);
+  for (let k = 0; k <= H; k++){
+    let a = 0, b = 0;
+    for (let n = 0; n < N; n++){ const ph = 2 * Math.PI * k * n / N, x = d[n] / 32768; a += x * Math.cos(ph); b += x * Math.sin(ph); }
+    const sc = k === 0 || k === H ? 1 / N : 2 / N;
+    re[k] = a * sc; im[k] = b * sc;
+  }
+  return { re, im };
+}
+
+/* ------------------------- MIDI ------------------------- */
+function waveReceive(inst, slot){
+  if (!needOut(inst)) return;
+  inst._waveWant = slot;
+  send(inst, waveRequest(slot));
+  log(`${inst.label}: waveshape ${waveName(slot)} requested…`);
+  clearTimeout(inst._waveT);
+  inst._waveT = setTimeout(() => { if (inst._waveWant != null){ inst._waveWant = null; log(`${inst.label}: no answer for waveshape ${waveName(slot)} (check the MIDI In port).`); } }, 2000);
+}
+// called by midi.js for a waveshape dump
+function waveReceived(inst, body){
+  const r = waveDecode(body);
+  if (!r){ log(`${inst.label}: short waveshape dump (${body.length} bytes) ignored.`); return; }
+  inst._waveWant = null; clearTimeout(inst._waveT);
+  waveSet(r.data, `from ${inst.label}`, r.slot);
+  log(`${inst.label}: waveshape ${waveName(r.slot)} received.`);
+}
+async function waveSend(inst, slot){
+  if (slot < WAVE_USER){ log('ROM waves can not be written: choose a user slot, U-97 to U-128.'); return; }
+  if (!needOut(inst)) return;
+  if (!await confirmBox(`Store this wave in ${waveName(slot)} on ${inst.label}? The wave now in that slot is replaced at once, and every program that uses ${waveName(slot)} will sound different.`)) return;
+  if (send(inst, waveDump(slot, state.wave.data))) log(`${inst.label}: wave stored in ${waveName(slot)}.`);
+}
+
+/* ------------------------- files ------------------------- */
+function waveLoadSyx(buf){
+  const msgs = splitSysex(Array.from(new Uint8Array(buf))).filter(m => m[1] === 1 && m[2] === 0x20 && m[4] === T.WAVE_DUMP);
+  if (!msgs.length){ log('No Evolver waveshape found in this file.'); return; }
+  const r = waveDecode(msgs[0].slice(5, msgs[0].length - 1));
+  if (!r){ log('The waveshape in this file is too short.'); return; }
+  waveSet(r.data, 'file', r.slot);
+  log(`Waveshape ${waveName(r.slot)} loaded from file${msgs.length > 1 ? ` (first of ${msgs.length})` : ''}.`);
+}
+function waveSaveSyx(){
+  const w = state.wave;
+  const a = h('a', { href: URL.createObjectURL(new Blob([new Uint8Array(waveDump(w.slot, w.data))], { type: 'application/octet-stream' })),
+                     download: `evolver-wave-${waveName(w.slot)}.syx` });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+/* ------------------------- preview (Web Audio) ------------------------- */
+let wvAudio = null;                                      // { ctx, osc, gain } while playing
+const waveFreq = () => 440 * Math.pow(2, (state.wave.note - 69) / 12);      // MIDI note: 57 = A3 = 220 Hz
+function wavePeriodic(ctx){
+  const { re, im } = waveHarmonics(state.wave.data);
+  re[0] = 0; im[0] = 0;                                  // Web Audio drops DC anyway
+  return ctx.createPeriodicWave(re, im, { disableNormalization: true });
+}
+function waveToggle(on = !wvAudio){
+  if (!on){
+    if (!wvAudio) return;
+    const { ctx, osc, gain } = wvAudio, t = ctx.currentTime;
+    gain.gain.setTargetAtTime(0, t, 0.015); osc.stop(t + 0.1);
+    wvAudio = null;
+  } else {
+    const ctx = waveCtx(), osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.setPeriodicWave(wavePeriodic(ctx)); osc.frequency.value = waveFreq();
+    gain.gain.value = 0; gain.gain.setTargetAtTime(state.wave.vol, ctx.currentTime, 0.015);
+    osc.connect(gain).connect(ctx.destination); osc.start();
+    wvAudio = { ctx, osc, gain };
+  }
+  const b = $('#wvPlay'); b.textContent = wvAudio ? '■ Stop' : '▶ Play'; b.classList.toggle('on', !!wvAudio);
+}
+let wvCtx = null;
+function waveCtx(){ if (!wvCtx) wvCtx = new AudioContext(); if (wvCtx.state === 'suspended') wvCtx.resume(); return wvCtx; }
+function waveUpdate(){ if (wvAudio) wvAudio.osc.setPeriodicWave(wavePeriodic(wvAudio.ctx)); }
+function wavePitch(){ if (wvAudio) wvAudio.osc.frequency.setTargetAtTime(waveFreq(), wvAudio.ctx.currentTime, 0.01); }
+function waveVolume(){ if (wvAudio) wvAudio.gain.gain.setTargetAtTime(state.wave.vol, wvAudio.ctx.currentTime, 0.02); }
+</script>
+<script>
 /* ---- js/snapshots.js ---- */
 /* Evolver Web Editor — snapshots.js
  * Snapshots: versions of a program kept in the browser, to compare and go back while you program a sound.
@@ -2523,6 +2807,7 @@ buildLibrary();
 buildGlobal();
 buildChord();
 buildFm();
+buildWave();
 buildSnaps();
 wire();
 setView(state.view || 'prog');

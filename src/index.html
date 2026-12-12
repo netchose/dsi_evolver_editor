@@ -30,7 +30,7 @@
 </section>
 
 <section class="bar" id="progbar">
-  <div id="views"><button data-v="lib">Library</button><button data-v="prog" class="on">Program</button><button data-v="seq">Sequencer</button></div>
+  <div id="views"><button data-v="lib">Library</button><button data-v="prog" class="on">Program</button><button data-v="seq">Sequencer</button><button data-v="wave" title="Waveform designer: the 128 waveshapes of Osc 3 / Osc 4">Waveform</button></div>
   <span class="sep"></span>
   <span id="progLoc">—</span>
   <span class="stepper">
@@ -62,6 +62,7 @@
 <main id="editor"></main>
 <main id="seqview" hidden></main>
 <main id="libview" hidden></main>
+<main id="waveview" hidden></main>
 <footer id="log">Ready.</footer>
 
 <aside id="snappanel" hidden>
@@ -121,6 +122,7 @@
 <script src="js/dialogs.js"></script>
 <script src="js/chords.js"></script>
 <script src="js/fm.js"></script>
+<script src="js/wave.js"></script>
 <script src="js/snapshots.js"></script>
 <script src="js/files.js"></script>
 <script src="js/main.js"></script>
