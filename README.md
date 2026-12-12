@@ -9,7 +9,11 @@ Unlike the classic editors, it can **control several Evolvers at the same time**
 > Use at your own risk — see [Disclaimer](#disclaimer). Not affiliated with or endorsed by Sequential / Dave Smith Instruments. "Evolver" is used only to name the hardware this tool talks to.
 ![img.png](img/img.png)
 ![img2.png](img/img2.png)
-![3.png](img/3.png)
+![img3.png](img/img3.png)
+![img4.png](img/img4.png)
+![img5.png](img/img5.png)
+![img6.png](img/img6.png)
+![img7.png](img/img7.png)
 ---
 
 ## Features
