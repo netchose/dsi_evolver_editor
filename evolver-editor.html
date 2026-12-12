@@ -348,6 +348,25 @@ button.big{padding:0.4rem 1rem}
 .wvspec rect.odd{fill:var(--cool)}
 .wvspec rect.even{fill:var(--cool);opacity:.65}
 .wvspec rect:hover{fill:var(--acc);opacity:1}
+.wvplot{touch-action:none;user-select:none}
+.wvplot .wvghost{fill:none;stroke:#8b95a4;stroke-width:1;stroke-dasharray:3 3;opacity:.6;vector-effect:non-scaling-stroke}
+.wvspec{cursor:ns-resize;touch-action:none;user-select:none}
+.wvspec rect.hit{fill:transparent}
+.wvtools{display:flex;gap:0.333rem;flex-wrap:wrap;margin-bottom:0.5rem}
+.wvtools .sep{width:1px;background:var(--edge);margin:0 0.25rem}
+.wvtools button:disabled{opacity:.4;cursor:default;border-color:var(--edge)}
+.wvshape{display:flex;flex-direction:column;gap:0.333rem}
+.wvsl{display:flex;gap:0.5rem;align-items:center}
+.wvsl input[type=range]{flex:1;min-width:0}
+.wvsl input:disabled{opacity:.35}
+.wvsn{width:4.5rem;color:var(--dim)}
+.wvval{width:4rem;text-align:right;font-family:var(--mono);font-size:0.833rem;color:var(--txt)}
+.wvbrow{display:flex;gap:0.333rem;align-items:center}
+.wvb{flex:1;height:1.833rem;background:#0f1215;border:1px solid var(--edge);border-radius:0.25rem}
+.wvb path{fill:none;stroke:var(--cool);stroke-width:1;vector-effect:non-scaling-stroke}
+.wvwarn{color:var(--bad);font-family:inherit;margin-top:0.25rem}
+.wvside{width:21rem}
+.wvpanel .wvplot{flex:1;height:auto;min-height:20rem}
 </style>
 </head>
 <body>
@@ -2223,15 +2242,21 @@ function renderFm(){
  * Waves 1–96 (0–95) are ROM, 12 bit; only 97–128 (96–127) are user waves and can be written, in 16 bit.
  * A dump sent to a user slot is stored there at once: there is no edit buffer for waves.
  * The wave being edited is shared by every Evolver (state.wave); Receive / Send use the current Evolver.
+ *
+ * Editing: the source wave (state.wave.data) is changed by the pencil, the harmonic bars and the tools.
+ * The Shape sliders (mix with wave B, drive, fold, smooth, bits) are a chain applied on top of it, live:
+ * the result is what is drawn, heard, saved and sent. Pencil, harmonics and tools first bake the chain
+ * into the source (sliders back to neutral), so they always edit what you see. Undo covers all of it.
  * Preview: Web Audio plays the wave in a loop (band-limited, from its harmonics), apart from the synth.
  */
 'use strict';
 
-const WAVE_LEN = 128;
+const WAVE_LEN = 128, WAVE_H = WAVE_LEN / 2;
 const WAVE_USER = 96;                                    // first user slot (0-based): U-97
-const newWaveUi = () => ({ slot: 127, data: waveShape('sine'), src: 'sine', note: 57, vol: 0.25 });
+const newWaveFx = morph => ({ mix: 0, drive: 0, fold: 0, smooth: 0, bits: 16, morph: morph || 'samples' });
+const newWaveUi = () => ({ slot: 127, data: waveShape('sine'), src: 'sine', note: 57, vol: 0.25, fx: newWaveFx(), b: null, spec: 'db' });
 
-// a few start shapes, full scale (a hair under, so that +1 fits 16 bit)
+// a few start shapes, full scale
 function waveShape(kind){
   const A = 32767;
   return Array.from({ length: WAVE_LEN }, (_, n) => {
@@ -2250,7 +2275,7 @@ function waveShape(kind){
 const waveRequest = slot => [...HDR, T.REQ_WAVE, slot & 0x7F, 0xF7];
 function waveDump(slot, data){
   const bytes = [];
-  data.forEach(v => { v = Math.max(-32768, Math.min(32767, Math.round(v))) & 0xFFFF; bytes.push(v & 0xFF, v >> 8); });
+  data.forEach(v => { v = wClamp(v) & 0xFFFF; bytes.push(v & 0xFF, v >> 8); });
   return [...HDR, T.WAVE_DUMP, slot & 0x7F, ...pack(bytes), 0xF7];
 }
 // body = the bytes after the message type, without F7: <slot> <packed data>
@@ -2261,14 +2286,106 @@ function waveDecode(body){
 }
 const waveName = slot => (slot < WAVE_USER ? 'R-' : 'U-') + String(slot + 1).padStart(2, '0');
 
+/* ------------------------- maths ------------------------- */
+const wClamp = v => Math.max(-32768, Math.min(32767, Math.round(v)));
+const toF = d => d.map(v => v / 32768);
+const toI = x => x.map(v => wClamp(v * 32768));
+const WCOS = Array.from({ length: WAVE_LEN }, (_, i) => Math.cos(2 * Math.PI * i / WAVE_LEN));
+const WSIN = Array.from({ length: WAVE_LEN }, (_, i) => Math.sin(2 * Math.PI * i / WAVE_LEN));
+// Fourier series of one cycle (floats): x[n] = Σ re[k]·cos(2πkn/N) + im[k]·sin(2πkn/N), k = 0..N/2
+function wHarm(x){
+  const N = WAVE_LEN, re = new Float64Array(WAVE_H + 1), im = new Float64Array(WAVE_H + 1);
+  for (let k = 0; k <= WAVE_H; k++){
+    let a = 0, b = 0;
+    for (let n = 0; n < N; n++){ const j = (k * n) % N; a += x[n] * WCOS[j]; b += x[n] * WSIN[j]; }
+    const sc = k === 0 || k === WAVE_H ? 1 / N : 2 / N;
+    re[k] = a * sc; im[k] = b * sc;
+  }
+  return { re, im };
+}
+function wSynth(re, im){
+  return Array.from({ length: WAVE_LEN }, (_, n) => {
+    let v = 0;
+    for (let k = 0; k <= WAVE_H; k++){ const j = (k * n) % WAVE_LEN; v += re[k] * WCOS[j] + im[k] * WSIN[j]; }
+    return v;
+  });
+}
+const wPeak = x => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+function wFold(v){ v = (v + 1) / 4; v -= Math.floor(v); return v < 0.5 ? 4 * v - 1 : 3 - 4 * v; }
+
+const fxNeutral = (fx, b) => (!fx.mix || !b) && !fx.drive && !fx.fold && !fx.smooth && fx.bits >= 16;
+// the Shape chain: mix with B -> drive -> fold -> smooth -> bits
+function waveProcess(src, fx, b){
+  let x = toF(src);
+  if (b && fx.mix){
+    const t = fx.mix / 100, y = toF(b);
+    if (fx.morph === 'harmonics'){                       // levels crossfade; phases of A (of B where A has none)
+      const A = wHarm(x), B = wHarm(y), re = new Float64Array(WAVE_H + 1), im = new Float64Array(WAVE_H + 1);
+      for (let k = 0; k <= WAVE_H; k++){
+        const ma = Math.hypot(A.re[k], A.im[k]), mb = Math.hypot(B.re[k], B.im[k]), m = ma + (mb - ma) * t;
+        const ph = ma > 1e-6 ? Math.atan2(A.im[k], A.re[k]) : Math.atan2(B.im[k], B.re[k]);
+        re[k] = m * Math.cos(ph); im[k] = m * Math.sin(ph);
+      }
+      x = wSynth(re, im);
+    } else x = x.map((v, i) => v + (y[i] - v) * t);
+  }
+  if (fx.drive){                                         // soft saturation, full scale stays full scale
+    const k = 20 * Math.pow(fx.drive / 100, 1.5), n = Math.tanh(k);
+    x = x.map(v => Math.tanh(k * v) / n);
+  }
+  if (fx.fold){ const g = 1 + 8 * fx.fold / 100; x = x.map(v => wFold(g * v)); }
+  if (fx.smooth){                                        // low-pass on the harmonics, cutoff 64 -> 1
+    const kc = Math.pow(WAVE_H, 1 - fx.smooth / 100), { re, im } = wHarm(x);
+    for (let k = 1; k <= WAVE_H; k++){ const g = 1 / (1 + Math.pow(k / kc, 4)); re[k] *= g; im[k] *= g; }
+    x = wSynth(re, im);
+  }
+  if (fx.bits < 16){                                     // 2^bits levels, symmetric around zero (1 bit = a square)
+    const L = Math.pow(2, fx.bits);
+    x = x.map(v => (Math.max(0, Math.min(L - 1, Math.floor((v + 1) / 2 * L))) + 0.5) / L * 2 - 1);
+  }
+  return toI(x);
+}
+let wvOut = null;                                        // cached result of the chain
+const waveOut = () => wvOut || (wvOut = fxNeutral(state.wave.fx, state.wave.b) ? state.wave.data.slice() : waveProcess(state.wave.data, state.wave.fx, state.wave.b));
+
+/* ------------------------- undo ------------------------- */
+const wvUndo = [], wvRedo = [];
+const wvSnap = () => ({ data: state.wave.data.slice(), fx: { ...state.wave.fx }, b: state.wave.b && state.wave.b.slice(), src: state.wave.src });
+function wavePush(){ wvUndo.push(wvSnap()); if (wvUndo.length > 100) wvUndo.shift(); wvRedo.length = 0; }
+function waveUndo(redo){
+  const from = redo ? wvRedo : wvUndo, to = redo ? wvUndo : wvRedo;
+  if (!from.length) return;
+  to.push(wvSnap());
+  Object.assign(state.wave, from.pop());
+  waveChanged(true);
+}
+// put the Shape chain into the source and the sliders back to neutral
+function waveBake(){
+  const w = state.wave;
+  if (fxNeutral(w.fx, w.b)) return;
+  w.data = waveOut(); w.fx = newWaveFx(w.fx.morph);
+  waveChanged(true);
+}
+// one edit to the source, undoable: f(float wave) -> float wave
+function waveEdit(f, name){
+  wavePush(); waveBake();
+  state.wave.data = toI(f(toF(state.wave.data)));
+  if (name) state.wave.src = name;
+  waveChanged();
+}
+
 /* ------------------------- view ------------------------- */
 const WV_W = 512, WV_H = 220, SP_H = 120, SP_N = 64;
-let wvHover = -1;
+let wvHover = -1, wvRaf = 0, wvSpecRef = 0, wvClip = false;
+const wvFx = {};                                         // slider name -> { input, out }
 
 function buildWave(){
   state.wave = Object.assign(newWaveUi(), state.wave || {});
-  if (!Array.isArray(state.wave.data) || state.wave.data.length !== WAVE_LEN) state.wave.data = waveShape('sine');
-  const w = state.wave, v = $('#waveview');
+  const w = state.wave;
+  if (!Array.isArray(w.data) || w.data.length !== WAVE_LEN) w.data = waveShape('sine');
+  w.fx = Object.assign(newWaveFx(), w.fx || {});
+  if (w.b && w.b.length !== WAVE_LEN) w.b = null;
+  const v = $('#waveview');
 
   const slot = h('select', { id: 'wvSlot', title: 'Waveshape number on the Evolver: R = ROM (read only), U = user (can be written)',
     onchange: e => { w.slot = +e.target.value; save(); renderWave(); } });
@@ -2283,11 +2400,14 @@ function buildWave(){
   const file = h('input', { type: 'file', accept: '.syx,application/octet-stream', hidden: '', onchange: e => {
     const f = e.target.files[0]; if (f) f.arrayBuffer().then(waveLoadSyx); e.target.value = ''; } });
 
-  const svg = s('svg', { class: 'wvplot', viewBox: `0 0 ${WV_W} ${WV_H}`, preserveAspectRatio: 'none' });
-  svg.append(s('g', { class: 'wvgrid' }), s('path', { class: 'wvfill' }), s('path', { class: 'wvline' }), s('g', { class: 'wvcur' }));
-  svg.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(); wvHover = Math.max(0, Math.min(WAVE_LEN - 1, Math.floor((e.clientX - r.left) / r.width * WAVE_LEN))); renderWave(); });
-  svg.addEventListener('pointerleave', () => { wvHover = -1; renderWave(); });
+  const plot = s('svg', { class: 'wvplot', viewBox: `0 0 ${WV_W} ${WV_H}`, preserveAspectRatio: 'none' });
+  plot.append(s('g', { class: 'wvgrid' }), s('path', { class: 'wvghost' }), s('path', { class: 'wvfill' }), s('path', { class: 'wvline' }), s('g', { class: 'wvcur' }));
+  wavePencil(plot);
   const spec = s('svg', { class: 'wvspec', viewBox: `0 0 ${WV_W} ${SP_H}`, preserveAspectRatio: 'none' });
+  waveSpecEdit(spec);
+  const specMode = h('select', { id: 'wvSpecMode', title: 'Scale of the bars', onchange: e => { w.spec = e.target.value; save(); renderWave(); } },
+    h('option', { value: 'db' }, 'dB (60 dB)'), h('option', { value: 'lin' }, 'linear'));
+  specMode.value = w.spec;
 
   const play = h('button', { id: 'wvPlay', class: 'big', title: 'Preview the wave in the browser (Space)', onclick: () => waveToggle() }, '▶ Play');
   const hold = h('button', { title: `Hold to play C3 on the Evolver with its current program (to hear the wave there, Osc 3 or 4 must use this slot: see "Use on Osc 3")` }, '♪ Evolver');
@@ -2295,6 +2415,60 @@ function buildWave(){
   hold.addEventListener('pointerdown', () => { const i = cur(); if (needOut(i)) send(i, [0x90 | (i.ch - 1), 48, 100]); });
   hold.addEventListener('pointerup', off);
   hold.addEventListener('pointerleave', e => { if (e.buttons) off(); });
+
+  // tools: each one is a single undoable edit of the source
+  const tool = (label, title, f, name) => h('button', { title, onclick: e => waveEdit(x => f(x, e), name) }, label);
+  const tools = h('div', { class: 'wvtools' },
+    h('button', { id: 'wvUndo', title: 'Undo (Ctrl+Z)', onclick: () => waveUndo(false) }, '↶ Undo'),
+    h('button', { id: 'wvRedo', title: 'Redo (Ctrl+Y)', onclick: () => waveUndo(true) }, '↷ Redo'),
+    h('span', { class: 'sep' }),
+    tool('Normalize', 'Scale the wave so that its peak is full scale', x => { const p = wPeak(x); return p ? x.map(v => v / p * 32767 / 32768) : x; }),
+    tool('Remove DC', 'Centre the wave on zero (remove its average)', x => { const m = x.reduce((a, b) => a + b, 0) / WAVE_LEN; return x.map(v => v - m); }),
+    tool('Invert', 'Upside down (same sound alone, but it changes the mix with the other oscillators)', x => x.map(v => -v)),
+    tool('Reverse', 'Back to front', x => x.slice().reverse()),
+    tool('◀', 'Rotate the wave left by 1 sample (Shift: 8)', (x, e) => { const n = e.shiftKey ? 8 : 1; return x.map((_, i) => x[(i + n) % WAVE_LEN]); }),
+    tool('▶', 'Rotate the wave right by 1 sample (Shift: 8)', (x, e) => { const n = e.shiftKey ? 8 : 1; return x.map((_, i) => x[(i - n + WAVE_LEN) % WAVE_LEN]); }),
+    tool('Mirror', 'The second half becomes the first half played backwards (symmetric wave)', x => x.map((v, i) => i < WAVE_H ? v : x[WAVE_LEN - 1 - i])),
+    tool('Odd only', 'Keep only the odd harmonics (1, 3, 5…): the second half becomes the first half upside down, hollow sound', x => {
+      const y = x.slice(); for (let i = 0; i < WAVE_H; i++){ const a = (x[i] - x[i + WAVE_H]) / 2; y[i] = a; y[i + WAVE_H] = -a; } return y; }),
+    tool('🎲 Random', 'A random wave from random harmonics (falling with the harmonic number, random phases)', () => {
+      const re = new Float64Array(WAVE_H + 1), im = new Float64Array(WAVE_H + 1), slope = 0.6 + Math.random() * 1.2, n = 4 + Math.floor(Math.random() * 40);
+      for (let k = 1; k <= n; k++){ if (k > 1 && Math.random() < 0.35) continue; const m = Math.random() / Math.pow(k, slope), ph = Math.random() * 2 * Math.PI; re[k] = m * Math.cos(ph); im[k] = m * Math.sin(ph); }
+      const x = wSynth(re, im), p = wPeak(x); return p ? x.map(v => v / p * 32767 / 32768) : x;
+    }, 'random'));
+
+  // Shape sliders: live, on top of the source
+  const slider = (key, label, min, max, title, fmt) => {
+    const input = h('input', { type: 'range', min, max, step: 1, title });
+    const out = h('span', { class: 'wvval' });
+    input.addEventListener('input', () => {
+      if (!input._busy){ wavePush(); input._busy = true; }
+      w.fx[key] = +input.value; waveChanged();
+    });
+    input.addEventListener('change', () => { input._busy = false; });
+    input.addEventListener('dblclick', () => { wavePush(); w.fx[key] = newWaveFx()[key]; waveChanged(true); });
+    wvFx[key] = { input, out, fmt };
+    return h('label', { class: 'wvsl', title: title + '\nDouble-click: back to neutral' }, h('span', { class: 'wvsn' }, label), input, out);
+  };
+  const morph = h('select', { id: 'wvMorph', title: 'How A turns into B: crossfade the samples, or the level of each harmonic (keeps the phases of A)',
+    onchange: e => { wavePush(); w.fx.morph = e.target.value; waveChanged(); } },
+    h('option', { value: 'samples' }, 'samples'), h('option', { value: 'harmonics' }, 'harmonics'));
+  const bplot = s('svg', { class: 'wvb', viewBox: `0 0 ${WAVE_LEN} 40`, preserveAspectRatio: 'none' });
+  bplot.append(s('path', {}));
+  const shape = h('div', { class: 'wvshape' },
+    slider('drive', 'Drive', 0, 100, 'Soft saturation: rounds the peaks, adds odd harmonics', v => v + ' %'),
+    slider('fold', 'Fold', 0, 100, 'Wavefolding: the wave is boosted and folds back at full scale, bright and metallic', v => '×' + (1 + 8 * v / 100).toFixed(1)),
+    slider('smooth', 'Smooth', 0, 100, 'Low-pass on the harmonics: removes the high ones', v => v ? 'cut ' + Math.round(Math.pow(WAVE_H, 1 - v / 100)) : 'off'),
+    slider('bits', 'Bits', 1, 16, 'Bit reduction: steps in the wave, harsh highs', v => v + ' bit'),
+    h('div', { class: 'wvbrow' },
+      h('span', { class: 'wvsn' }, 'Wave B'), bplot,
+      h('button', { title: 'Keep the wave shown now as wave B, the target of Mix', onclick: () => { wavePush(); w.b = waveOut().slice(); waveChanged(); log('Wave stored as B.'); } }, '→ B'),
+      h('button', { title: 'Exchange A (the source) and B', onclick: () => { if (!w.b) return; wavePush(); const a = w.data; w.data = w.b; w.b = a; waveChanged(); } }, '⇄')),
+    slider('mix', 'Mix A→B', 0, 100, 'Morph from the source (A) to wave B', v => v + ' %'),
+    h('label', { class: 'wvsl' }, h('span', { class: 'wvsn' }, 'Morph'), morph),
+    h('div', { class: 'wvbrow' }, h('span', { style: 'flex:1' }),
+      h('button', { title: 'Put every slider back to neutral', onclick: () => { wavePush(); w.fx = newWaveFx(w.fx.morph); waveChanged(true); } }, 'Reset'),
+      h('button', { title: 'Make the result the new source and put the sliders back to neutral (pencil, harmonics and tools do it by themselves)', onclick: () => { wavePush(); waveBake(); } }, 'Apply')));
 
   v.append(
     h('div', { class: 'wvbar' },
@@ -2310,62 +2484,162 @@ function buildWave(){
         onclick: () => { const i = cur(); setParam(i, 10, w.slot); log(`${i.label}: Osc 3 now plays ${waveName(w.slot)}.`); } }, 'Use on Osc 3'),
       hold),
     h('div', { class: 'wvmain' },
-      h('div', { class: 'panel wvpanel' }, h('h3', {}, 'Waveform', h('span', { id: 'wvTitle', class: 'wvtitle' })), svg, h('div', { id: 'wvRead', class: 'wvread' })),
+      h('div', { class: 'panel wvpanel' }, h('h3', {}, 'Waveform', h('span', { id: 'wvTitle', class: 'wvtitle' })), tools, plot, h('div', { id: 'wvRead', class: 'wvread' })),
       h('div', { class: 'panel wvside' }, h('h3', {}, 'Preview'),
         play, h('label', {}, 'Note', note), h('label', {}, 'Volume', vol),
         h('div', { class: 'hint' }, 'Plays the wave in the browser, from its harmonics: the Evolver itself does not band-limit its waves, so high notes sound brighter there.'),
+        h('h3', { style: 'margin-top:0.667rem' }, 'Shape'), shape,
         h('h3', { style: 'margin-top:0.667rem' }, 'Info'), h('div', { id: 'wvInfo', class: 'wvinfo' }))),
-    h('div', { class: 'panel' }, h('h3', {}, 'Harmonics', h('span', { class: 'wvtitle' }, '1 – 64, level in dB (0 dB = the strongest)')), spec));
+    h('div', { class: 'panel' }, h('h3', {}, 'Harmonics', h('span', { class: 'wvtitle' }, '1 – 64: drag the bars to set their level (keeps each phase), bottom = off'), h('span', { style: 'float:right' }, specMode)), spec));
 
-  note.value = w.note; vol.value = w.vol;
+  note.value = w.note; vol.value = w.vol; waveSliders();
   document.addEventListener('keydown', e => {
-    if (state.view !== 'wave' || e.code !== 'Space' || e.target.closest('input, select, textarea')) return;
-    e.preventDefault(); waveToggle();
+    if (state.view !== 'wave' || e.target.closest('input[type=text], select, textarea') || !$('#modal').hidden) return;
+    if (e.code === 'Space' && !e.target.closest('input')){ e.preventDefault(); waveToggle(); }
+    else if (e.ctrlKey && (e.key === 'z' || e.key === 'Z')){ e.preventDefault(); waveUndo(e.shiftKey); }
+    else if (e.ctrlKey && (e.key === 'y' || e.key === 'Y')){ e.preventDefault(); waveUndo(true); }
   });
 }
 
-// the wave changed (any source): store, redraw, update the preview
+// pencil: drag to draw (between two pointer events the samples are joined by a line); Shift = straight line from the press
+function wavePencil(plot){
+  let dr = null;
+  const at = e => {
+    const r = plot.getBoundingClientRect(), yv = (e.clientY - r.top) / r.height * WV_H;
+    return { i: Math.max(0, Math.min(WAVE_LEN - 1, Math.floor((e.clientX - r.left) / r.width * WAVE_LEN))),
+             v: wClamp((WV_H / 2 - yv) * 32768 / (WV_H / 2 - 4)) };
+  };
+  const line = (d, a, b) => {
+    const n = Math.abs(b.i - a.i);
+    for (let j = 0; j <= n; j++){ const t = n ? j / n : 1; d[a.i + Math.sign(b.i - a.i) * j] = Math.round(a.v + (b.v - a.v) * t); }
+  };
+  plot.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    plot.setPointerCapture(e.pointerId); e.preventDefault();
+    wavePush(); waveBake();
+    const p = at(e);
+    dr = { start: p, last: p, base: state.wave.data.slice() };
+    state.wave.data[p.i] = p.v; state.wave.src = 'drawn';
+    waveChanged();
+  });
+  plot.addEventListener('pointermove', e => {
+    const p = at(e);
+    wvHover = p.i;
+    if (!dr){ waveRedraw(); return; }
+    const d = state.wave.data;
+    if (e.shiftKey){ d.splice(0, WAVE_LEN, ...dr.base); line(d, dr.start, p); }
+    else line(d, dr.last, p);
+    dr.last = p;
+    waveChanged();
+  });
+  const end = () => { dr = null; };
+  plot.addEventListener('pointerup', end); plot.addEventListener('pointercancel', end);
+  plot.addEventListener('pointerleave', () => { if (!dr){ wvHover = -1; waveRedraw(); } });
+}
+
+// harmonic bars: drag up / down to set levels; dragging across sets the bars passed over
+function waveSpecEdit(spec){
+  let dr = null;
+  const at = e => {
+    const r = spec.getBoundingClientRect(), y = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    const k = Math.max(1, Math.min(SP_N, Math.floor((e.clientX - r.left) / r.width * SP_N) + 1));
+    const m = state.wave.spec === 'lin' ? (1 - y) * wvSpecRef : y > 0.97 ? 0 : wvSpecRef * Math.pow(10, -60 * y / 20);
+    return { k, m };
+  };
+  const setK = (k, m) => {
+    const ph = Math.hypot(dr.re[k], dr.im[k]) > 1e-7 ? Math.atan2(dr.im[k], dr.re[k]) : Math.PI / 2;   // a new harmonic starts in sine phase
+    dr.re[k] = m * Math.cos(ph); dr.im[k] = m * Math.sin(ph);
+  };
+  const apply = () => {
+    const x = wSynth(dr.re, dr.im);
+    wvClip = wPeak(x) > 1;
+    state.wave.data = toI(x); state.wave.src = 'harmonics';
+    waveChanged();
+  };
+  spec.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    spec.setPointerCapture(e.pointerId); e.preventDefault();
+    wavePush(); waveBake();
+    const H = wHarm(toF(state.wave.data));
+    let top = 0; for (let k = 1; k <= WAVE_H; k++) top = Math.max(top, Math.hypot(H.re[k], H.im[k]));
+    wvSpecRef = top > 1e-4 ? top : 1;                    // the scale stays put while dragging
+    dr = { re: H.re, im: H.im, last: null };
+    const p = at(e); setK(p.k, p.m); dr.last = p; apply();
+  });
+  spec.addEventListener('pointermove', e => {
+    if (!dr) return;
+    const p = at(e), a = dr.last, n = Math.abs(p.k - a.k);
+    for (let j = 0; j <= n; j++){ const t = n ? j / n : 1; setK(a.k + Math.sign(p.k - a.k) * j, a.m + (p.m - a.m) * t); }
+    dr.last = p; apply();
+  });
+  const end = () => { if (!dr) return; dr = null; wvSpecRef = 0; wvClip = false; waveRedraw(); };
+  spec.addEventListener('pointerup', end); spec.addEventListener('pointercancel', end);
+}
+
+// the wave changed (any source): store, redraw, update the preview; sliders = also set the slider positions
+function waveChanged(sliders){
+  wvOut = null; save();
+  if (sliders) waveSliders();
+  waveRedraw(); waveUpdate();
+}
+function waveRedraw(){ if (!wvRaf) wvRaf = requestAnimationFrame(() => { wvRaf = 0; renderWave(); }); }
+function waveSliders(){
+  const fx = state.wave.fx;
+  for (const k in wvFx) wvFx[k].input.value = fx[k];
+  $('#wvMorph').value = fx.morph;
+}
+// a new wave from outside (receive, file, start shape): undoable, sliders back to neutral
 function waveSet(data, src, slot){
   const w = state.wave;
-  w.data = data.slice(0, WAVE_LEN); w.src = src || '';
+  wavePush();
+  w.data = data.slice(0, WAVE_LEN); w.src = src || ''; w.fx = newWaveFx(w.fx.morph);
   if (slot != null) w.slot = slot;
-  save(); renderWave(); waveUpdate();
+  waveChanged(true);
 }
 
 function renderWave(){
   const v = $('#waveview'); if (!v || v.hidden) return;
-  const w = state.wave, d = w.data, user = w.slot >= WAVE_USER;
+  const w = state.wave, d = waveOut(), user = w.slot >= WAVE_USER, neutral = fxNeutral(w.fx, w.b);
   $('#wvSlot').value = w.slot;
   $('#wvSend').disabled = !user;
   $('#wvSend').title = user ? `Store the wave in ${waveName(w.slot)} on the current Evolver` : 'ROM waves (R-01 to R-96) can not be written: choose a user slot, U-97 to U-128';
-  $('#wvTitle').textContent = `${waveName(w.slot)}${w.src ? '  ·  ' + w.src : ''}`;
+  $('#wvTitle').textContent = `${waveName(w.slot)}${w.src ? '  ·  ' + w.src : ''}${neutral ? '' : '  ·  shaped'}`;
+  $('#wvUndo').disabled = !wvUndo.length; $('#wvRedo').disabled = !wvRedo.length;
 
-  // waveform: one step per sample, as the Evolver reads them
+  // waveform: one step per sample, as the Evolver reads them; the source in grey when the sliders change it
   const X = i => i / WAVE_LEN * WV_W, Y = val => WV_H / 2 - val / 32768 * (WV_H / 2 - 4);
-  const [grid, , , curs] = v.querySelectorAll('.wvplot > g, .wvplot > path');
-  const svg = v.querySelector('.wvplot');
+  const plot = v.querySelector('.wvplot'), grid = plot.querySelector('.wvgrid'), curs = plot.querySelector('.wvcur');
+  const steps = a => a.map((val, i) => `${i ? 'L' : 'M'}${X(i)} ${Y(val).toFixed(1)}H${X(i + 1)}`).join('');
   grid.textContent = '';
   [-0.5, 0, 0.5].forEach(f => grid.append(s('line', { x1: 0, x2: WV_W, y1: Y(f * 32768), y2: Y(f * 32768), class: f ? 'q' : 'zero' })));
   for (let k = 1; k < 4; k++) grid.append(s('line', { x1: X(k * 32), x2: X(k * 32), y1: 0, y2: WV_H, class: 'q' }));
-  let path = '';
-  d.forEach((val, i) => { path += `${i ? 'L' : 'M'}${X(i)} ${Y(val).toFixed(1)}H${X(i + 1)}`; });
-  svg.querySelector('.wvline').setAttribute('d', path);
-  svg.querySelector('.wvfill').setAttribute('d', `${path}V${Y(0)}H0Z`);
+  const path = steps(d);
+  plot.querySelector('.wvline').setAttribute('d', path);
+  plot.querySelector('.wvfill').setAttribute('d', `${path}V${Y(0)}H0Z`);
+  plot.querySelector('.wvghost').setAttribute('d', neutral ? '' : steps(w.data));
   curs.textContent = '';
   if (wvHover >= 0){
     curs.append(s('rect', { x: X(wvHover), y: 0, width: WV_W / WAVE_LEN, height: WV_H, class: 'hov' }));
     $('#wvRead').textContent = `sample ${wvHover + 1} / ${WAVE_LEN}   value ${d[wvHover]}   (${(d[wvHover] / 32768 * 100).toFixed(1)} %)`;
-  } else $('#wvRead').textContent = 'Point at the wave to read a sample.';
+  } else $('#wvRead').textContent = 'Drag to draw (Shift = straight line). Ctrl+Z / Ctrl+Y: undo / redo.';
+
+  // wave B thumbnail
+  const bp = v.querySelector('.wvb path');
+  bp.setAttribute('d', w.b ? w.b.map((val, i) => `${i ? 'L' : 'M'}${i} ${(20 - val / 32768 * 15).toFixed(1)}H${i + 1}`).join('') : '');
+  wvFx.mix.input.disabled = !w.b;
+  for (const k in wvFx) wvFx[k].out.textContent = wvFx[k].fmt(w.fx[k]);
 
   // harmonics
-  const hs = waveHarmonics(d), mags = hs.re.map((r, k) => Math.hypot(r, hs.im[k])).slice(1, SP_N + 1);
-  const top = Math.max(...mags, 1e-9), bw = WV_W / SP_N;
+  const hs = wHarm(toF(d)), mags = Array.from({ length: SP_N }, (_, k) => Math.hypot(hs.re[k + 1], hs.im[k + 1]));
+  const top = wvSpecRef || Math.max(...mags, 1e-9), bw = WV_W / SP_N, lin = w.spec === 'lin';
   const sp = v.querySelector('.wvspec'); sp.textContent = '';
-  [-20, -40].forEach(db => sp.append(s('line', { x1: 0, x2: WV_W, y1: -db / 60 * SP_H, y2: -db / 60 * SP_H, class: 'q' })));
+  (lin ? [0.25, 0.5, 0.75] : [20, 40]).forEach(g => { const y = lin ? g * SP_H : g / 60 * SP_H; sp.append(s('line', { x1: 0, x2: WV_W, y1: y, y2: y, class: 'q' })); });
   mags.forEach((m, k) => {
-    const db = m > 0 ? 20 * Math.log10(m / top) : -99, hgt = Math.max(0, (60 + db) / 60 * SP_H);
+    const db = m > 1e-9 ? 20 * Math.log10(m / top) : -99;
+    const hgt = Math.max(0, Math.min(SP_H, lin ? m / top * SP_H : (60 + db) / 60 * SP_H));
+    sp.append(s('rect', { x: k * bw, y: 0, width: bw, height: SP_H, class: 'hit' }));
     const r = s('rect', { x: k * bw + 1, y: SP_H - hgt, width: bw - 2, height: hgt, class: k % 2 ? 'even' : 'odd' });
-    const t = s('title'); t.textContent = `Harmonic ${k + 1}: ${db.toFixed(1)} dB`; r.append(t);
+    const t = s('title'); t.textContent = `Harmonic ${k + 1}: ${db > -99 ? db.toFixed(1) + ' dB' : 'off'}  (${(m * 100).toFixed(2)} % of full scale)`; r.append(t);
     sp.append(r);
   });
 
@@ -2380,19 +2654,8 @@ function renderWave(){
     ['DC offset', `${(dc / 32768 * 100).toFixed(2)} %`],
     ['RMS', `${(rms / 32768 * 100).toFixed(1)} %`],
     ['Resolution', bits12 ? '12 bit (low 4 bits zero)' : '16 bit'],
-  ].map(([k, val]) => h('div', {}, h('i', {}, k), val)));
-}
-
-// Fourier series of one cycle: x[n] = Σ re[k]·cos(2πkn/N) + im[k]·sin(2πkn/N), k = 0..N/2
-function waveHarmonics(d){
-  const N = d.length, H = N / 2, re = new Float32Array(H + 1), im = new Float32Array(H + 1);
-  for (let k = 0; k <= H; k++){
-    let a = 0, b = 0;
-    for (let n = 0; n < N; n++){ const ph = 2 * Math.PI * k * n / N, x = d[n] / 32768; a += x * Math.cos(ph); b += x * Math.sin(ph); }
-    const sc = k === 0 || k === H ? 1 / N : 2 / N;
-    re[k] = a * sc; im[k] = b * sc;
-  }
-  return { re, im };
+  ].map(([k, val]) => h('div', {}, h('i', {}, k), val)),
+  ...(wvClip ? [h('div', { class: 'wvwarn' }, 'Clipped: the harmonics go past full scale. Lower some bars or use Normalize.')] : []));
 }
 
 /* ------------------------- MIDI ------------------------- */
@@ -2416,7 +2679,7 @@ async function waveSend(inst, slot){
   if (slot < WAVE_USER){ log('ROM waves can not be written: choose a user slot, U-97 to U-128.'); return; }
   if (!needOut(inst)) return;
   if (!await confirmBox(`Store this wave in ${waveName(slot)} on ${inst.label}? The wave now in that slot is replaced at once, and every program that uses ${waveName(slot)} will sound different.`)) return;
-  if (send(inst, waveDump(slot, state.wave.data))) log(`${inst.label}: wave stored in ${waveName(slot)}.`);
+  if (send(inst, waveDump(slot, waveOut()))) log(`${inst.label}: wave stored in ${waveName(slot)}.`);
 }
 
 /* ------------------------- files ------------------------- */
@@ -2430,7 +2693,7 @@ function waveLoadSyx(buf){
 }
 function waveSaveSyx(){
   const w = state.wave;
-  const a = h('a', { href: URL.createObjectURL(new Blob([new Uint8Array(waveDump(w.slot, w.data))], { type: 'application/octet-stream' })),
+  const a = h('a', { href: URL.createObjectURL(new Blob([new Uint8Array(waveDump(w.slot, waveOut()))], { type: 'application/octet-stream' })),
                      download: `evolver-wave-${waveName(w.slot)}.syx` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -2440,9 +2703,9 @@ function waveSaveSyx(){
 let wvAudio = null;                                      // { ctx, osc, gain } while playing
 const waveFreq = () => 440 * Math.pow(2, (state.wave.note - 69) / 12);      // MIDI note: 57 = A3 = 220 Hz
 function wavePeriodic(ctx){
-  const { re, im } = waveHarmonics(state.wave.data);
+  const { re, im } = wHarm(toF(waveOut()));
   re[0] = 0; im[0] = 0;                                  // Web Audio drops DC anyway
-  return ctx.createPeriodicWave(re, im, { disableNormalization: true });
+  return ctx.createPeriodicWave(Float32Array.from(re), Float32Array.from(im), { disableNormalization: true });
 }
 function waveToggle(on = !wvAudio){
   if (!on){

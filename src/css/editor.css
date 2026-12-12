@@ -340,3 +340,22 @@ button.big{padding:0.4rem 1rem}
 .wvspec rect.odd{fill:var(--cool)}
 .wvspec rect.even{fill:var(--cool);opacity:.65}
 .wvspec rect:hover{fill:var(--acc);opacity:1}
+.wvplot{touch-action:none;user-select:none}
+.wvplot .wvghost{fill:none;stroke:#8b95a4;stroke-width:1;stroke-dasharray:3 3;opacity:.6;vector-effect:non-scaling-stroke}
+.wvspec{cursor:ns-resize;touch-action:none;user-select:none}
+.wvspec rect.hit{fill:transparent}
+.wvtools{display:flex;gap:0.333rem;flex-wrap:wrap;margin-bottom:0.5rem}
+.wvtools .sep{width:1px;background:var(--edge);margin:0 0.25rem}
+.wvtools button:disabled{opacity:.4;cursor:default;border-color:var(--edge)}
+.wvshape{display:flex;flex-direction:column;gap:0.333rem}
+.wvsl{display:flex;gap:0.5rem;align-items:center}
+.wvsl input[type=range]{flex:1;min-width:0}
+.wvsl input:disabled{opacity:.35}
+.wvsn{width:4.5rem;color:var(--dim)}
+.wvval{width:4rem;text-align:right;font-family:var(--mono);font-size:0.833rem;color:var(--txt)}
+.wvbrow{display:flex;gap:0.333rem;align-items:center}
+.wvb{flex:1;height:1.833rem;background:#0f1215;border:1px solid var(--edge);border-radius:0.25rem}
+.wvb path{fill:none;stroke:var(--cool);stroke-width:1;vector-effect:non-scaling-stroke}
+.wvwarn{color:var(--bad);font-family:inherit;margin-top:0.25rem}
+.wvside{width:21rem}
+.wvpanel .wvplot{flex:1;height:auto;min-height:20rem}
